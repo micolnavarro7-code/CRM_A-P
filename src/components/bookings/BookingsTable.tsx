@@ -2,10 +2,11 @@
 
 import { CalendarX, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { contarReservas } from "@/lib/calc";
 import { datef, eurf, MESES_CORTOS, month0Of, nights, r2 } from "@/lib/format";
 import { useData } from "@/lib/store";
 import type { Booking } from "@/lib/types";
-import { ChannelChip } from "../domain";
+import { AvisoSinDesglose, ChannelChip, ResumenBadge } from "../domain";
 import { cx, Empty } from "../ui";
 import { BookingForm } from "./BookingForm";
 
@@ -21,6 +22,7 @@ export function BookingsTable({ bookings, showProperty = true }: { bookings: Boo
     return <Empty icon={<CalendarX size={32} />} title="Sin reservas">No hay reservas con estos filtros.</Empty>;
 
   const tot = Object.fromEntries(SUMS.map((k) => [k, r2(bookings.reduce((a, b) => a + b[k], 0))])) as Record<(typeof SUMS)[number], number>;
+  const n = contarReservas(bookings);
   const th = "px-3 py-3 font-medium whitespace-nowrap";
   const td = "px-3 py-2.5 whitespace-nowrap";
 
@@ -52,10 +54,20 @@ export function BookingsTable({ bookings, showProperty = true }: { bookings: Boo
                 <td className={cx(td, "capitalize text-ink-2")}>{MESES_CORTOS[month0Of(b.month)]} {b.month.slice(2, 4)}</td>
                 {showProperty && <td className={cx(td, "font-medium")}>{pname(b.property_id)}</td>}
                 <td className={td}>
-                  {datef(b.check_in)} – {datef(b.check_out)}
-                  <span className="ml-1.5 text-xs text-muted">{nights(b.check_in, b.check_out)} n</span>
+                  {b.kind === "resumen" ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <ResumenBadge />
+                      {b.check_in && b.check_out && <span>{datef(b.check_in)} – {datef(b.check_out)}</span>}
+                      <span className="text-xs text-muted">{detalleResumen(b)}</span>
+                    </span>
+                  ) : (
+                    <>
+                      {datef(b.check_in)} – {datef(b.check_out)}
+                      <span className="ml-1.5 text-xs text-muted">{nights(b.check_in!, b.check_out!)} n</span>
+                    </>
+                  )}
                 </td>
-                <td className={td}><ChannelChip channel={b.channel} /></td>
+                <td className={td}><ChannelChip channel={b.channel} split={b.channel_split} /></td>
                 <td className={cx(td, "text-ink-2")}>{b.booking_ref || "—"}</td>
                 <td className={cx(td, "max-w-40 truncate")}>{b.guest_name || "—"}</td>
                 <td className={cx(td, "text-right")}>{eurf(b.price)}</td>
@@ -91,7 +103,7 @@ export function BookingsTable({ bookings, showProperty = true }: { bookings: Boo
           </tbody>
           <tfoot>
             <tr className="bg-page/70 font-semibold">
-              <td className={td} colSpan={showProperty ? 6 : 5}>Total · {bookings.length} reservas</td>
+              <td className={td} colSpan={showProperty ? 6 : 5}>Total · {n.reservas} {n.reservas === 1 ? "reserva" : "reservas"}<span className="font-normal"><AvisoSinDesglose n={n.sinDesglose} /></span></td>
               <td className={cx(td, "text-right")}>{eurf(tot.price)}</td>
               <td className={cx(td, "text-right text-ingreso")}>{eurf(tot.payout)}</td>
               <td className={cx(td, "text-right text-gasto")}>{eurf(tot.platform_fee)}</td>
@@ -106,4 +118,10 @@ export function BookingsTable({ bookings, showProperty = true }: { bookings: Boo
       {edit && <BookingForm key={edit.id} initial={edit} onClose={() => setEdit(null)} />}
     </>
   );
+}
+
+/** «6 reservas · 24 n», con los datos que tenga el resumen. */
+function detalleResumen(b: Booking) {
+  const n = b.bookings_count;
+  return [n != null && `${n} ${n === 1 ? "reserva" : "reservas"}`, b.nights_occupied != null && `${b.nights_occupied} n`].filter(Boolean).join(" · ");
 }

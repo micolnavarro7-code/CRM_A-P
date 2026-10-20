@@ -43,6 +43,11 @@ export function readLocal(): DB | null {
         db.rooms = db.rooms.map((r) => (r.contract_done === undefined ? { ...r, contract_done: ej.get(`${r.property_id}|${r.name}`) ?? false } : r));
         saveLocal(db);
       }
+      // Reservas anteriores a los resúmenes mensuales: todas son reservas sueltas.
+      if (db.bookings.some((b) => b.kind === undefined)) {
+        db.bookings = db.bookings.map((b) => (b.kind === undefined ? { ...b, kind: "reserva", bookings_count: null, nights_occupied: null, channel_split: null } : b));
+        saveLocal(db);
+      }
       return db;
     }
   } catch {}

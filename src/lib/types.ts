@@ -64,16 +64,25 @@ export type Room = {
   notes: string | null;
 };
 
-export type Channel = "booking" | "airbnb" | "propia";
+/** «mixto» solo existe en los resúmenes mensuales: mezcla de los otros tres. */
+export type Channel = "booking" | "airbnb" | "propia" | "mixto";
+export type CanalSimple = Exclude<Channel, "mixto">;
+/** Importes de un resumen «Mixto» repartidos por canal. */
+export type DesgloseCanal = Record<CanalSimple, { price: number; platform_fee: number; payout: number }>;
+
+/** «reserva» = una estancia; «resumen» = un mes del histórico agregado en una fila. */
+export type BookingKind = "reserva" | "resumen";
 export type Booking = {
   id: ID;
   property_id: ID;
+  kind: BookingKind;
   guest_id: ID | null;
   guest_name: string | null;
   channel: Channel;
   booking_ref: string | null;
-  check_in: string;
-  check_out: string;
+  // Obligatorias en las reservas. En un resumen sin fechas, el periodo es `month`.
+  check_in: string | null;
+  check_out: string | null;
   month: string;
   price: number;
   payout: number;
@@ -83,6 +92,10 @@ export type Booking = {
   net_profit: number;
   invoiced: boolean;
   notes: string | null;
+  // Solo resúmenes mensuales (null = sin el dato).
+  bookings_count: number | null;
+  nights_occupied: number | null;
+  channel_split: DesgloseCanal | null; // solo con canal «mixto»
 };
 
 export type MonthlyCost = {

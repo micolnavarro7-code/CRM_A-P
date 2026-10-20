@@ -2,11 +2,11 @@
 
 import { Bath, BedDouble, MapPin, Maximize, Ruler, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { eur0f, eurf, numf, pctf } from "@/lib/format";
+import { eur0f, eurf, numf, pctf, rangoMeses } from "@/lib/format";
 import { habitacionesDe, type StatsPropiedad } from "@/lib/stats";
 import { useData } from "@/lib/store";
 import type { Property } from "@/lib/types";
-import { CATEGORY, fichaUrl, StatusBadge } from "../domain";
+import { AvisoSinDesglose, CATEGORY, fichaUrl, StatusBadge } from "../domain";
 import { RoomStrip } from "../rooms/RoomStrip";
 import { Badge, cx } from "../ui";
 import { TagEditor } from "./TagEditor";
@@ -21,12 +21,14 @@ export function PriceLabel({ p, s }: { p: Property; s: StatsPropiedad }) {
 }
 
 export function OccupancyBadge({ s }: { s: StatsPropiedad }) {
-  const up = s.tendencia >= 0;
+  const up = s.tendencia != null && s.tendencia >= 0;
   const Icon = up ? TrendingUp : TrendingDown;
+  const sin = s.ocupacionExcluye.length ? ` Sin ${rangoMeses(s.ocupacionExcluye)}: resúmenes sin noches ocupadas.` : "";
+  const flecha = s.tendencia != null ? ` Flecha: últimos 90 días ${up ? "por encima" : "por debajo"} de la media.` : "";
   return (
     <Badge className="bg-ocupacion/10 text-ocupacion">
-      <span title={`Ocupación ${s.year} hasta hoy. Flecha: últimos 90 días ${up ? "por encima" : "por debajo"} de la media.`} className="inline-flex items-center gap-1">
-        {pctf(s.ocupacion)} <Icon size={12} />
+      <span title={`Ocupación ${s.year} hasta hoy.${sin}${flecha}`} className="inline-flex items-center gap-1">
+        {pctf(s.ocupacion)} {s.tendencia != null && <Icon size={12} />}
       </span>
     </Badge>
   );
@@ -89,7 +91,7 @@ export function PropertyCard({ p, s }: { p: Property; s: StatsPropiedad }) {
           ) : hab ? (
             hab.total === 0 ? "Agrega sus habitaciones desde la ficha" : hab.libres ? <><span className="font-semibold text-[#15803D]">{eur0f(hab.porAlquilar)} /mes</span> por alquilar</> : "Todas las habitaciones ocupadas"
           ) : (
-            <>Ingresos {s.year}: <span className="font-semibold text-ingreso">{eurf(s.ingresos)}</span> · {s.reservas} {s.reservas === 1 ? "reserva" : "reservas"}</>
+            <>Ingresos {s.year}: <span className="font-semibold text-ingreso">{eurf(s.ingresos)}</span> · {s.reservas} {s.reservas === 1 ? "reserva" : "reservas"}<AvisoSinDesglose n={s.reservasSinDesglose} /></>
           )}
         </p>
       </div>

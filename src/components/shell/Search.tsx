@@ -3,7 +3,7 @@
 import { CalendarCheck, DoorOpen, Search as SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
-import { datef } from "@/lib/format";
+import { datef, MESES_CORTOS, month0Of, yearOf } from "@/lib/format";
 import { useData } from "@/lib/store";
 import { CATEGORY, CHANNEL, fichaUrl } from "../domain";
 
@@ -55,10 +55,11 @@ export function SearchResults({ q, onPick }: { q: string; onPick: () => void }) 
         <Link key={b.id} href={fichaUrl(b.property_id, "reservas")} onClick={onPick} className={row}>
           <CalendarCheck size={16} className="text-ingreso" />
           <span className="flex-1 truncate">
-            <span className="font-medium">{b.guest_name ?? "Huésped"}</span> · {pname(b.property_id)}
+            <span className="font-medium">{b.guest_name ?? (b.kind === "resumen" ? "Resumen mensual" : "Huésped")}</span> · {pname(b.property_id)}
           </span>
           <span className="shrink-0 text-xs text-muted">
-            {CHANNEL[b.channel].label} · {datef(b.check_in)}
+            {b.kind === "resumen" && "Resumen · "}
+            {CHANNEL[b.channel].label} · {b.kind === "resumen" ? `${MESES_CORTOS[month0Of(b.month)]} ${yearOf(b.month)}` : datef(b.check_in)}
           </span>
         </Link>
       ))}

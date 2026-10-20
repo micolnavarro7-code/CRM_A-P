@@ -1,13 +1,14 @@
 // Lógica de negocio. Mismas fórmulas que la vista v_resumen_mensual del esquema SQL.
 
-import { MESES, monthISO, nights, r2, yearOf } from "./format";
-import type { Booking, DB, MonthlyCost, Property, TxKind, TxStatus } from "./types";
+import { MESES, mesSiguiente, month0Of, monthISO, monthOf, nights, r2, yearOf } from "./format";
+import type { Booking, CanalSimple, Channel, DB, DesgloseCanal, MonthlyCost, Property, TxKind, TxStatus } from "./types";
 
 export const IVA = 0.21;
 
 export type FilaResumen = {
   mes: number; // 0 = enero
-  reservas: number;
+  reservas: number; // ver contarReservas
+  sinDesglose: number; // resúmenes sin «Nº de reservas»
   total: number;
   comision: number;
   limpieza: number;
@@ -27,6 +28,38 @@ export type FilaResumen = {
 
 /** Beneficio neto por defecto de una reserva. */
 export const beneficioReserva = (b: Pick<Booking, "payout" | "cleaning">) => r2(b.payout - b.cleaning);
+
+/** Canales entre los que se reparte un resumen «Mixto». */
+export const CANALES: CanalSimple[] = ["booking", "airbnb", "propia"];
+const CANAL_LABEL: Record<Channel, string> = { booking: "Booking", airbnb: "Airbnb", propia: "Propia", mixto: "Mixto" };
+
+export const desgloseVacio = (): DesgloseCanal =>
+  Object.fromEntries(CANALES.map((c) => [c, { price: 0, platform_fee: 0, payout: 0 }])) as DesgloseCanal;
+
+/** Totales de la fila de un resumen «Mixto»: la suma del desglose. */
+export function totalesDesglose(d: DesgloseCanal) {
+  const s = (k: "price" | "platform_fee" | "payout") => r2(CANALES.reduce((a, c) => a + d[c][k], 0));
+  return { price: s("price"), platform_fee: s("platform_fee"), payout: s("payout") };
+}
+
+/** Días del mes de una fecha ISO. */
+export const diasDelMes = (iso: string) => new Date(yearOf(iso), month0Of(iso) + 1, 0).getDate();
+
+/**
+ * Reservas que representan unos registros: cada «Reserva» cuenta 1 y cada resumen
+ * mensual su «Nº de reservas». Un resumen sin ese dato no suma (no cuenta como 1):
+ * `sinDesglose` dice cuántos hay, para avisar.
+ */
+export function contarReservas(bs: Booking[]) {
+  let reservas = 0;
+  let sinDesglose = 0;
+  for (const b of bs) {
+    if (b.kind === "reserva") reservas++;
+    else if (b.bookings_count != null) reservas += b.bookings_count;
+    else sinDesglose++;
+  }
+  return { reservas, sinDesglose };
+}
 
 /** Resumen de 12 meses para una propiedad y año. */
 export function resumenAnual(p: Property, bookings: Booking[], costs: MonthlyCost[], year: number): FilaResumen[] {
@@ -49,7 +82,7 @@ export function resumenAnual(p: Property, bookings: Booking[], costs: MonthlyCos
     const balance = r2(beneficio - alquiler - luz - agua - internet);
     return {
       mes,
-      reservas: delMes.length,
+      ...contarReservas(delMes),
       total,
       comision,
       limpieza,
@@ -76,6 +109,7 @@ export function totalAnual(rows: FilaResumen[]): Omit<FilaResumen, "mes"> {
   const balance = s("balance");
   return {
     reservas: s("reservas"),
+    sinDesglose: s("sinDesglose"),
     total: s("total"),
     comision: s("comision"),
     limpieza: s("limpieza"),
@@ -96,20 +130,69 @@ export function totalAnual(rows: FilaResumen[]): Omit<FilaResumen, "mes"> {
 export const margenAgencia = (p: Property, f: FilaResumen) =>
   p.business_model === "gestion" ? f.parteAgencia : f.balance;
 
-/** Noches ocupadas dentro de [from, to) — recorta estancias que cruzan el rango. */
-export function nochesOcupadas(bookings: Booking[], from: string, to: string) {
-  return bookings.reduce((a, b) => {
-    const s = b.check_in > from ? b.check_in : from;
-    const e = b.check_out < to ? b.check_out : to;
-    return a + Math.max(0, nights(s, e));
-  }, 0);
+/** Periodo [inicio, fin) de un registro: sus fechas o, en un resumen sin ellas, su mes. */
+export function periodo(b: Booking): [string, string] {
+  return b.check_in && b.check_out ? [b.check_in, b.check_out] : [b.month, mesSiguiente(b.month)];
 }
 
-/** Ocupación (0..1) de una propiedad en [from, to). */
-export function ocupacion(propertyId: string, bookings: Booking[], from: string, to: string) {
-  const total = nights(from, to);
-  if (total <= 0) return 0;
-  return nochesOcupadas(bookings.filter((b) => b.property_id === propertyId), from, to) / total;
+const DIA = 86_400_000;
+/** Llama a fn con cada día de [s, e) que cae dentro de [from, to). */
+function cadaDia([s, e]: [string, string], from: string, to: string, fn: (dia: string) => void) {
+  const end = Date.parse(e < to ? e : to);
+  for (let t = Date.parse(s > from ? s : from); t < end; t += DIA) fn(new Date(t).toISOString().slice(0, 10));
+}
+
+export type Ocupacion = {
+  /** 0..1; null si ningún día del rango tiene datos. */
+  valor: number | null;
+  /** Meses (día 1) que no cuentan porque su resumen no trae «Noches ocupadas». */
+  excluidos: string[];
+};
+
+/**
+ * Ocupación de una propiedad en [from, to): noches de las reservas (recortadas al
+ * rango) más las «Noches ocupadas» de los resúmenes. Un resumen sin ese dato saca
+ * su periodo del cálculo, en vez de contarlo como lleno o vacío.
+ */
+export function ocupacion(propertyId: string, bookings: Booking[], from: string, to: string): Ocupacion {
+  const bs = bookings.filter((b) => b.property_id === propertyId);
+  const fuera = new Set<string>();
+  for (const b of bs) if (b.kind === "resumen" && b.nights_occupied == null) cadaDia(periodo(b), from, to, (d) => fuera.add(d));
+  let noches = 0;
+  for (const b of bs) {
+    if (b.kind === "reserva") {
+      if (b.check_in && b.check_out) cadaDia([b.check_in, b.check_out], from, to, (d) => { if (!fuera.has(d)) noches++; });
+    } else if (b.nights_occupied != null) {
+      // Si el rango coge solo parte del periodo del resumen, sus noches se prorratean.
+      const p = periodo(b);
+      let dentro = 0;
+      cadaDia(p, from, to, (d) => { if (!fuera.has(d)) dentro++; });
+      const dias = nights(p[0], p[1]);
+      if (dias > 0) noches += (b.nights_occupied * dentro) / dias;
+    }
+  }
+  const cuentan = nights(from, to) - fuera.size;
+  return { valor: cuentan > 0 ? noches / cuentan : null, excluidos: [...new Set([...fuera].map(monthOf))].sort() };
+}
+
+type Importes = { price: number; platform_fee: number; payout: number };
+
+/**
+ * Importes por canal. Los resúmenes «Mixto» con desglose se reparten entre Booking,
+ * Airbnb y Propia; los que no lo tienen quedan en «mixto» (sin desglose).
+ */
+export function porCanal(bs: Booking[]): Record<Channel, Importes> {
+  const out = Object.fromEntries((Object.keys(CANAL_LABEL) as Channel[]).map((c) => [c, { price: 0, platform_fee: 0, payout: 0 }])) as Record<Channel, Importes>;
+  const sumar = (c: Channel, x: Importes) => {
+    out[c].price = r2(out[c].price + x.price);
+    out[c].platform_fee = r2(out[c].platform_fee + x.platform_fee);
+    out[c].payout = r2(out[c].payout + x.payout);
+  };
+  for (const b of bs) {
+    if (b.channel === "mixto" && b.channel_split) for (const c of CANALES) sumar(c, b.channel_split[c]);
+    else sumar(b.channel, b);
+  }
+  return out;
 }
 
 
@@ -143,10 +226,18 @@ export function movimientos(db: DB, year: number): Movimiento[] {
     const p = props.get(b.property_id);
     if (!p) continue;
     const status: TxStatus = b.invoiced ? "conciliado" : "pendiente";
-    const base = { property_id: b.property_id, status, contact_id: b.guest_id, date: b.check_in };
-    const canal = b.channel === "propia" ? "Propia" : b.channel === "booking" ? "Booking" : "Airbnb";
-    out.push({ ...base, id: `${b.id}:i`, kind: "ingreso", category: "Reservas", concept: `Reserva ${canal} ${b.booking_ref ?? ""}`.trim(), amount: b.price, origen: "reserva" });
-    if (b.platform_fee) out.push({ ...base, id: `${b.id}:c`, kind: "gasto", category: "Comisión plataforma", concept: `Comisión ${canal}`, amount: b.platform_fee, origen: "reserva" });
+    const base = { property_id: b.property_id, status, contact_id: b.guest_id, date: b.check_in ?? b.month };
+    const que = b.kind === "resumen" ? `Resumen ${MESES[month0Of(b.month)].toLowerCase()}` : "Reserva";
+    // Un resumen «Mixto» con desglose da un ingreso y una comisión por canal.
+    const partes: [Channel, Importes, string][] =
+      b.channel === "mixto" && b.channel_split
+        ? CANALES.filter((c) => b.channel_split![c].price || b.channel_split![c].platform_fee).map((c) => [c, b.channel_split![c], `:${c}`])
+        : [[b.channel, b, ""]];
+    for (const [c, x, sufijo] of partes) {
+      const canal = CANAL_LABEL[c];
+      out.push({ ...base, id: `${b.id}:i${sufijo}`, kind: "ingreso", category: "Reservas", concept: `${que} ${canal} ${b.booking_ref ?? ""}`.trim(), amount: x.price, origen: "reserva" });
+      if (x.platform_fee) out.push({ ...base, id: `${b.id}:c${sufijo}`, kind: "gasto", category: "Comisión plataforma", concept: `Comisión ${canal}`, amount: x.platform_fee, origen: "reserva" });
+    }
     if (b.cleaning && !(p.business_model === "gestion" && p.cleaning_by_owner))
       out.push({ ...base, id: `${b.id}:l`, kind: "gasto", category: "Limpieza", concept: "Limpieza salida", amount: b.cleaning, origen: "reserva" });
   }

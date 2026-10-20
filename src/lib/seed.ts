@@ -166,6 +166,7 @@ function reservasDelMes(
     return {
       id: uid(),
       property_id: propertyId,
+      kind: "reserva",
       guest_id: null,
       guest_name: HUESPEDES[Math.floor(rand() * HUESPEDES.length)],
       channel,
@@ -181,6 +182,9 @@ function reservasDelMes(
       net_profit: r2(payout - limpiezas[i]),
       invoiced: m < 7, // agosto aún sin facturar
       notes: null,
+      bookings_count: null,
+      nights_occupied: null,
+      channel_split: null,
     };
   });
 }

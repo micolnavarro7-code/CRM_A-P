@@ -1,5 +1,7 @@
-import { DoorOpen, Luggage, Tag, type LucideIcon } from "lucide-react";
-import type { BusinessModel, Category, Channel, PropertyStatus, RoomStatus } from "@/lib/types";
+import { CalendarRange, DoorOpen, Luggage, Tag, type LucideIcon } from "lucide-react";
+import { CANALES } from "@/lib/calc";
+import { eurf } from "@/lib/format";
+import type { BookingKind, BusinessModel, Category, Channel, DesgloseCanal, PropertyStatus, RoomStatus } from "@/lib/types";
 import { Badge } from "./ui";
 
 export const STATUS: Record<PropertyStatus, { label: string; cls: string }> = {
@@ -63,12 +65,37 @@ export function RoomBadge({ status, className }: { status: RoomStatus; className
 export const CHANNEL: Record<Channel, { label: string; cls: string; color: string }> = {
   booking: { label: "Booking", cls: "bg-[#1D4ED8] text-white", color: "#1D4ED8" },
   airbnb: { label: "Airbnb", cls: "bg-[#BAE6FD] text-[#075985]", color: "#38BDF8" },
-  propia: { label: "Propia", cls: "bg-[#E5E7EB] text-[#374151]", color: "#9CA3AF" },
+  // `color` es el de los gráficos: Propia va en naranja porque el gris se lee como «sin datos»,
+  // que es justo lo que es un «Mixto» sin desglose.
+  propia: { label: "Propia", cls: "bg-[#E5E7EB] text-[#374151]", color: "#EB6834" },
+  mixto: { label: "Mixto", cls: "bg-gradient-to-r from-[#1D4ED8] to-[#38BDF8] text-white", color: "#B8BDC7" },
 };
 
-export function ChannelChip({ channel }: { channel: Channel }) {
+/** Con el desglose de un resumen «Mixto», el reparto sale al pasar el ratón. */
+export function ChannelChip({ channel, split }: { channel: Channel; split?: DesgloseCanal | null }) {
   const c = CHANNEL[channel];
-  return <Badge className={c.cls}>{c.label}</Badge>;
+  const chip = <Badge className={c.cls}>{c.label}</Badge>;
+  if (channel !== "mixto" || !split) return chip;
+  const title = CANALES.filter((k) => split[k].price).map((k) => `${CHANNEL[k].label}: ${eurf(split[k].price)}`).join(" · ");
+  return <span title={title}>{chip}</span>;
+}
+
+export const KIND: Record<BookingKind, string> = { reserva: "Reserva", resumen: "Resumen mensual" };
+
+/** Aviso tras un contador de reservas cuando hay resúmenes sin «Nº de reservas» (no suman). */
+export function AvisoSinDesglose({ n }: { n: number }) {
+  if (!n) return null;
+  const que = n === 1 ? "1 resumen mensual no trae" : `${n} resúmenes mensuales no traen`;
+  return <span className="text-[#B45309]" title={`${que} «Nº de reservas»: no suman en el contador.`}> · incluye meses sin desglose</span>;
+}
+
+/** Distingue en las listas las filas que son un mes agregado del histórico. */
+export function ResumenBadge() {
+  return (
+    <Badge className="bg-[#CCFBF1] text-[#0F766E]">
+      <CalendarRange size={12} /> Resumen mensual
+    </Badge>
+  );
 }
 
 export const MODEL: Record<BusinessModel, string> = {

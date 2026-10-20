@@ -4,14 +4,16 @@
 
 import { ArrowRight, FileBarChart, FileSignature, Plus } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { CATEGORIES, CATEGORY, MODEL, STATUS } from "@/components/domain";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { IngresosPorCanal } from "@/components/bookings/IngresosPorCanal";
+import { AvisoSinDesglose, CATEGORIES, CATEGORY, MODEL, STATUS } from "@/components/domain";
 import { PropertyCard } from "@/components/properties/PropertyCard";
 import { PropertyForm } from "@/components/properties/PropertyForm";
 import { ContractsTable, statsContratos } from "@/components/rooms/Contracts";
 import { Button, Card, PageBanner, SectionHeader, StatStrip, type Stat } from "@/components/ui";
+import { contarReservas } from "@/lib/calc";
 import { downloadCSV } from "@/lib/export";
-import { datef, eur0f, eurf, pctf, r2, todayISO, yearOf } from "@/lib/format";
+import { datef, eur0f, eurf, pctf, r2, rangoMeses, todayISO, yearOf } from "@/lib/format";
 import { contratos, resumenContratos, resumenHabitaciones, statsPropiedad, type StatsPropiedad } from "@/lib/stats";
 import { useData } from "@/lib/store";
 import type { Category, DB, Property } from "@/lib/types";
@@ -41,7 +43,7 @@ export default function Panel() {
           !venta && p.business_model === "gestion" ? p.agency_pct : null,
           db.contacts.find((c) => c.id === p.owner_id)?.name ?? null,
           venta ? null : s.ingresos,
-          p.category === "turistico" ? r2(s.ocupacion) : null,
+          p.category === "turistico" && s.ocupacion != null ? r2(s.ocupacion) : null,
         ];
       }),
     );
@@ -60,7 +62,14 @@ export default function Panel() {
           const props = db.properties.filter((p) => p.category === c).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
           return (
             <Fragment key={c}>
-              <Seccion cat={c} props={props} stats={stats} resumen={resumen(c, props, stats, db)} onAdd={() => setForm(c)} />
+              <Seccion
+                cat={c}
+                props={props}
+                stats={stats}
+                resumen={resumen(c, props, stats, db)}
+                extra={c === "turistico" && <IngresosPorCanal bookings={registrosDelAnio(db, props)} titulo={`Ingresos ${yearOf(todayISO())} por canal`} />}
+                onAdd={() => setForm(c)}
+              />
               {/* Los contratos son de las habitaciones: van justo después. */}
               {c === "habitaciones" && <SeccionContratos />}
             </Fragment>
@@ -73,7 +82,7 @@ export default function Panel() {
   );
 }
 
-function Seccion({ cat, props, stats, resumen, onAdd }: { cat: Category; props: Property[]; stats: Map<string, StatsPropiedad>; resumen: Stat[]; onAdd: () => void }) {
+function Seccion({ cat, props, stats, resumen, extra, onAdd }: { cat: Category; props: Property[]; stats: Map<string, StatsPropiedad>; resumen: Stat[]; extra?: ReactNode; onAdd: () => void }) {
   const c = CATEGORY[cat];
   const Icon = c.icon;
   return (
@@ -101,6 +110,7 @@ function Seccion({ cat, props, stats, resumen, onAdd }: { cat: Category; props: 
       ) : (
         <>
           <StatStrip items={resumen} />
+          {extra}
           <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {props.map((p) => <PropertyCard key={p.id} p={p} s={stats.get(p.id)!} />)}
           </div>
@@ -168,13 +178,37 @@ function resumen(cat: Category, props: Property[], stats: Map<string, StatsPropi
   const hoy = todayISO();
   const year = yearOf(hoy);
   const st = props.map((p) => stats.get(p.id)!);
-  const reservas = db.bookings.filter((b) => ids.has(b.property_id) && yearOf(b.month) === year);
+  const registros = registrosDelAnio(db, props);
+  const n = contarReservas(registros);
   const ingresos = r2(st.reduce((a, s) => a + s.ingresos, 0));
   const margen = r2(st.reduce((a, s) => a + s.margen, 0));
+  // Media de las propiedades con datos de noches; las que no tienen ninguno no cuentan.
+  const conOcupacion = st.filter((s) => s.ocupacion != null);
+  const media = conOcupacion.length ? conOcupacion.reduce((a, s) => a + s.ocupacion!, 0) / conOcupacion.length : null;
+  // Resúmenes y reservas sin facturar cuentan uno a uno.
+  const sinFacturar = registros.filter((b) => !b.invoiced);
   return [
-    { label: `Ingresos ${year}`, value: eurf(ingresos), tone: "text-ingreso", sub: `${reservas.length} ${reservas.length === 1 ? "reserva" : "reservas"}` },
+    { label: `Ingresos ${year}`, value: eurf(ingresos), tone: "text-ingreso", sub: <>{n.reservas} {n.reservas === 1 ? "reserva" : "reservas"}<AvisoSinDesglose n={n.sinDesglose} /></> },
     { label: "Margen agencia", value: eurf(margen), tone: margen < 0 ? "text-gasto" : "text-beneficio", sub: "Gestión y subarriendo" },
-    { label: "Ocupación media", value: pctf(st.reduce((a, s) => a + s.ocupacion, 0) / st.length), tone: "text-ocupacion", sub: `Del 1 ene al ${datef(hoy)}` },
-    { label: "Sin facturar", value: reservas.filter((b) => !b.invoiced).length, sub: `Reservas de ${year}` },
+    { label: "Ocupación media", value: pctf(media), tone: "text-ocupacion", sub: periodoOcupacion(props, stats, hoy) },
+    { label: "Sin facturar", value: sinFacturar.length, sub: sinFacturar.some((b) => b.kind === "resumen") ? `Reservas y resúmenes de ${year}` : `Reservas de ${year}` },
   ];
+}
+
+/** «Del 1 ene al 20/10/2026», más los meses que no cuentan por venir de resúmenes sin noches. */
+function periodoOcupacion(props: Property[], stats: Map<string, StatsPropiedad>, hoy: string) {
+  const base = `Del 1 ene al ${datef(hoy)}`;
+  const sin = props.map((p) => ({ p, ex: stats.get(p.id)!.ocupacionExcluye })).filter((x) => x.ex.length);
+  if (!sin.length) return base;
+  const iguales = sin.length === props.length && sin.every((x) => rangoMeses(x.ex) === rangoMeses(sin[0].ex));
+  const linea = iguales ? `Sin ${rangoMeses(sin[0].ex)}: resúmenes sin noches` : `Sin noches: ${sin.map(({ p, ex }) => `${p.name} ${rangoMeses(ex)}`).join(" · ")}`;
+  // Segunda línea; si no cabe, completa al pasar el ratón.
+  return <span title={`${base}. ${linea}. Esos meses no cuentan en la ocupación.`}>{base}<br />{linea}</span>;
+}
+
+/** Reservas y resúmenes del año en curso de unas propiedades. */
+function registrosDelAnio(db: DB, props: Property[]) {
+  const ids = new Set(props.map((p) => p.id));
+  const year = yearOf(todayISO());
+  return db.bookings.filter((b) => ids.has(b.property_id) && yearOf(b.month) === year);
 }

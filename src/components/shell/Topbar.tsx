@@ -79,21 +79,29 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         texto: <><span className="font-medium">{pname(r.property_id)} · {r.name}</span>: alquilada y con el contrato pendiente</>,
       }));
     const actual = monthOf(hoy);
-    const grupos = new Map<string, { pid: string; month: string; n: number }>();
+    // Un resumen mensual sin facturar cuenta igual que una reserva.
+    const grupos = new Map<string, { pid: string; month: string; n: number; resumenes: number }>();
     for (const b of db.bookings) {
       if (b.invoiced || b.month >= actual) continue;
       const k = `${b.property_id}|${b.month}`;
-      const g = grupos.get(k) ?? { pid: b.property_id, month: b.month, n: 0 };
-      g.n++;
+      const g = grupos.get(k) ?? { pid: b.property_id, month: b.month, n: 0, resumenes: 0 };
+      if (b.kind === "resumen") g.resumenes++;
+      else g.n++;
       grupos.set(k, g);
     }
     const facturas = [...grupos.values()]
       .sort((a, b) => b.month.localeCompare(a.month))
-      .map((a) => ({
-        key: a.pid + a.month,
-        href: fichaUrl(a.pid, "reservas"),
-        texto: <><span className="font-medium">{pname(a.pid)}</span>: {a.n} reserva{a.n > 1 ? "s" : ""} de {MESES[Number(a.month.slice(5, 7)) - 1].toLowerCase()} sin facturar</>,
-      }));
+      .map((a) => {
+        const que = [
+          a.n && `${a.n} reserva${a.n > 1 ? "s" : ""}`,
+          a.resumenes && (a.resumenes > 1 ? `${a.resumenes} resúmenes` : a.n ? "el resumen" : "resumen"),
+        ].filter(Boolean).join(" y ");
+        return {
+          key: a.pid + a.month,
+          href: fichaUrl(a.pid, "reservas"),
+          texto: <><span className="font-medium">{pname(a.pid)}</span>: {que} de {MESES[Number(a.month.slice(5, 7)) - 1].toLowerCase()} sin facturar</>,
+        };
+      });
     return [...sinContrato, ...contratos, ...facturas];
   }, [db.bookings, db.rooms, db.properties]);
 

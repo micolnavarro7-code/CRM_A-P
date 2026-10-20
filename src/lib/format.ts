@@ -46,6 +46,22 @@ export const monthOf = (iso: string) => `${iso.slice(0, 7)}-01`;
 export const monthISO = (year: number, m0: number) => `${year}-${String(m0 + 1).padStart(2, "0")}-01`;
 export const yearOf = (iso: string) => Number(iso.slice(0, 4));
 export const month0Of = (iso: string) => Number(iso.slice(5, 7)) - 1;
+/** Día 1 del mes siguiente. */
+export const mesSiguiente = (iso: string) => (month0Of(iso) === 11 ? monthISO(yearOf(iso) + 1, 0) : monthISO(yearOf(iso), month0Of(iso) + 1));
+
+/** Meses (día 1) seguidos agrupados: ["2026-01-01", "2026-02-01", "2026-03-01", "2026-06-01"] → "ene–mar, jun". */
+export function rangoMeses(months: string[]) {
+  const ms = [...new Set(months)].sort();
+  const out: string[] = [];
+  for (let i = 0; i < ms.length; ) {
+    let j = i;
+    while (j + 1 < ms.length && ms[j + 1] === mesSiguiente(ms[j])) j++;
+    const a = MESES_CORTOS[month0Of(ms[i])];
+    out.push(i === j ? a : `${a}–${MESES_CORTOS[month0Of(ms[j])]}`);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
 
 /** Noches entre dos fechas ISO. */
 export function nights(a: string, b: string) {

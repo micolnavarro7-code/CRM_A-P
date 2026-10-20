@@ -6,8 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
 import { BookingForm } from "@/components/bookings/BookingForm";
 import { BookingsTable } from "@/components/bookings/BookingsTable";
-import { CSV_COLUMNS } from "@/components/bookings/CsvImport";
-import { CATEGORY, CHANNEL, MODEL, STATUS, StatusBadge } from "@/components/domain";
+import { CSV_COLUMNS, filaCsv } from "@/components/bookings/CsvImport";
+import { AvisoSinDesglose, CATEGORY, MODEL, STATUS, StatusBadge } from "@/components/domain";
 import { eurM2 } from "@/components/properties/PropertyCard";
 import { MonthlyCostsEditor } from "@/components/properties/MonthlyCostsEditor";
 import { PropertyForm } from "@/components/properties/PropertyForm";
@@ -17,7 +17,7 @@ import { RoomsGrid } from "@/components/rooms/RoomsGrid";
 import { Button, Card, Empty, Kpi, Loading, PageBanner, Tabs, YearNav } from "@/components/ui";
 import { margenAgencia, ocupacion, resumenAnual, totalAnual } from "@/lib/calc";
 import { downloadCSV } from "@/lib/export";
-import { datef, eur0f, eurf, MESES, month0Of, numf, pctf, r2, todayISO, yearOf } from "@/lib/format";
+import { datef, eur0f, eurf, numf, pctf, r2, rangoMeses, todayISO, yearOf } from "@/lib/format";
 import { AVISO_DIAS, diasFinContrato, habitacionesDe, resumenHabitaciones } from "@/lib/stats";
 import { useData } from "@/lib/store";
 import type { Property } from "@/lib/types";
@@ -129,7 +129,7 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
   // Año en curso: hasta hoy incluido; años cerrados: año completo.
   const fin = year === yearOf(hoy) ? new Date(Date.parse(hoy) + 86_400_000).toISOString().slice(0, 10) : `${year + 1}-01-01`;
   const ocup = ocupacion(p.id, db.bookings, `${year}-01-01`, fin);
-  const reservas = db.bookings.filter((b) => b.property_id === p.id && yearOf(b.month) === year).sort((a, b) => b.check_in.localeCompare(a.check_in));
+  const reservas = db.bookings.filter((b) => b.property_id === p.id && yearOf(b.month) === year).sort((a, b) => (b.check_in ?? b.month).localeCompare(a.check_in ?? a.month));
   const rooms = habitacionesDe(db, p.id);
   const hab = resumenHabitaciones(rooms);
   const porRenovar = rooms.filter((r) => (diasFinContrato(r, hoy) ?? Infinity) <= AVISO_DIAS).length;
@@ -147,7 +147,7 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
     downloadCSV(
       `reservas-${p.name}-${year}`,
       CSV_COLUMNS,
-      reservas.map((b) => [p.name, MESES[month0Of(b.month)], datef(b.check_in), datef(b.check_out), CHANNEL[b.channel].label, b.booking_ref, b.guest_name, b.price, b.payout, b.platform_fee, b.cleaning, b.vat, b.net_profit, b.invoiced ? "Sí" : "No"]),
+      reservas.map((b) => filaCsv(p.name, b)),
     );
   }
 
@@ -180,12 +180,15 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label="Ingresos (precio)" value={eurf(tot.total)} icon={<Euro size={16} />} tone="ingreso">{tot.reservas} {tot.reservas === 1 ? "reserva" : "reservas"} en {year}</Kpi>
+          <Kpi label="Ingresos (precio)" value={eurf(tot.total)} icon={<Euro size={16} />} tone="ingreso">{tot.reservas} {tot.reservas === 1 ? "reserva" : "reservas"} en {year}<AvisoSinDesglose n={tot.sinDesglose} /></Kpi>
           <Kpi label="Beneficio reservas" value={eurf(tot.beneficio)} icon={<TrendingUp size={16} />} tone="beneficio">Tras comisión y limpieza</Kpi>
           <Kpi label={p.business_model === "gestion" ? "Parte agencia (C/I)" : "Balance agencia"} value={eurf(margen)} icon={<Euro size={16} />} tone={margen < 0 ? "gasto" : "ingreso"}>
             {p.business_model === "gestion" ? `Pago a propietario: ${eurf(tot.pagoPropietario)}` : `Sobre beneficio: ${pctf(tot.pct)}`}
           </Kpi>
-          <Kpi label="Ocupación" value={pctf(ocup)} icon={<Percent size={16} />} tone="ocupacion">{year === yearOf(hoy) ? `Del 1 ene al ${datef(hoy)}` : `Año ${year}`}</Kpi>
+          <Kpi label="Ocupación" value={pctf(ocup.valor)} icon={<Percent size={16} />} tone="ocupacion">
+            {year === yearOf(hoy) ? `Del 1 ene al ${datef(hoy)}` : `Año ${year}`}
+            {ocup.excluidos.length > 0 && <span className="block">Sin {rangoMeses(ocup.excluidos)}: resúmenes sin noches ocupadas</span>}
+          </Kpi>
         </div>
       )}
 

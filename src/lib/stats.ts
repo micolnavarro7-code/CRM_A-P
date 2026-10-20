@@ -77,10 +77,14 @@ export function statsPropiedad(p: Property, db: DB, today = todayISO()) {
     comisionAgencia: p.business_model === "gestion" ? tot.parteAgencia : 0,
     margen: rows.reduce((a, r) => a + margenAgencia(p, r), 0),
     mediaMensual: activos ? tot.total / activos : null,
-    ocupacion: ocupAnio,
-    /** Tendencia: últimos 90 días frente a la media del año. */
-    tendencia: ocup90 - ocupAnio,
+    ocupacion: ocupAnio.valor,
+    /** Meses del año sin datos de noches, fuera del cálculo de ocupación. */
+    ocupacionExcluye: ocupAnio.excluidos,
+    /** Tendencia: últimos 90 días frente a la media del año; null si falta alguna de las dos. */
+    tendencia: ocup90.valor != null && ocupAnio.valor != null ? ocup90.valor - ocupAnio.valor : null,
     reservas: tot.reservas,
+    /** Resúmenes sin «Nº de reservas»: el contador no los incluye. */
+    reservasSinDesglose: tot.sinDesglose,
     habitaciones: resumenHabitaciones(habitacionesDe(db, p.id)),
   };
 }
