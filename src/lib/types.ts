@@ -43,6 +43,9 @@ export type Property = {
   default_cleaning: number;
   photo_url: string | null;
   tags: Tag[];
+  // Meses (día 1) en los que el propietario ya nos ha pagado la comisión de gestión.
+  // Solo se usa en las propiedades de las que A&P cobra comisión (ver cobramosComision).
+  commission_paid: string[];
   updated_at: string;
 };
 
@@ -57,10 +60,16 @@ export type Room = {
   size_m2: number | null;
   private_bath: boolean;
   tenant_name: string | null;
+  tenant_phone: string | null;
   // Contrato del inquilino actual: renta, inicio y fin son los de la habitación.
   contract_done: boolean;
   start_date: string | null;
   end_date: string | null; // fin de contrato
+  // Meses (día 1) en los que el inquilino ya ha pagado la renta.
+  rent_paid: string[];
+  // Fin de contrato para el que Pedro ya ha gestionado el aviso de renovación.
+  // Si coincide con end_date, la tarea está hecha; al cambiar end_date, reaparece.
+  renewal_done_for: string | null;
   notes: string | null;
 };
 

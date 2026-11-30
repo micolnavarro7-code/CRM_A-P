@@ -94,7 +94,12 @@ export function ContractsTable({ items, limit }: { items: Contrato[]; limit?: nu
                   <span className="text-ink-2"> · {r.name}</span>
                   {r.status === "reservada" && <RoomBadge status="reservada" className="ml-2" />}
                 </td>
-                <td className={cx(td, "max-w-48 truncate")}>{r.tenant_name || "—"}</td>
+                <td className={cx(td, "max-w-48")}>
+                  <span className="block truncate">{r.tenant_name || "—"}</span>
+                  {r.tenant_phone && (
+                    <a href={`tel:${r.tenant_phone.replace(/\s+/g, "")}`} className="text-xs text-muted hover:text-blue-brand">{r.tenant_phone}</a>
+                  )}
+                </td>
                 <td className={cx(td, "text-right font-semibold")}>{eur0f(r.rent)}<span className="font-normal text-muted"> /mes</span></td>
                 <td className={td}>{datef(r.start_date)}</td>
                 <td className={td}>{datef(r.end_date)}</td>

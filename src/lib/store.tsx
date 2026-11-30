@@ -48,6 +48,11 @@ export function readLocal(): DB | null {
         db.bookings = db.bookings.map((b) => (b.kind === undefined ? { ...b, kind: "reserva", bookings_count: null, nights_occupied: null, channel_split: null } : b));
         saveLocal(db);
       }
+      // Habitaciones anteriores al teléfono, los pagos de renta y la tarea de renovación.
+      if (db.rooms.some((r) => r.rent_paid === undefined || r.tenant_phone === undefined || r.renewal_done_for === undefined)) {
+        db.rooms = db.rooms.map((r) => ({ ...r, tenant_phone: r.tenant_phone ?? null, rent_paid: r.rent_paid ?? [], renewal_done_for: r.renewal_done_for ?? null }));
+        saveLocal(db);
+      }
       return db;
     }
   } catch {}
@@ -64,7 +69,7 @@ function migrarPropiedad(old: Property & { operation?: string; portfolio_id?: st
   const category = p.category ?? (operation === "venta" ? "venta" : p.type === "Habitación" ? "habitaciones" : "turistico");
   const type = p.type === "Piso turístico" || p.type === "Habitación" ? "Piso" : p.type;
   // En habitaciones la ocupación va por habitación: el piso solo está disponible o en remodelación.
-  return { ...p, category, status: category === "habitaciones" && status === "alquilada" ? "disponible" : status, type };
+  return { ...p, category, status: category === "habitaciones" && status === "alquilada" ? "disponible" : status, type, commission_paid: p.commission_paid ?? [] };
 }
 function saveLocal(db: DB) {
   try {
@@ -148,6 +153,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
           if (r.status === "fulfilled") (next[TABLES[i]] as unknown[]) = r.value;
           else setError((r.reason as Error).message);
         });
+        // Columnas añadidas en migraciones posteriores: si la BD aún no las tiene,
+        // damos valores por defecto para que la app no se rompa al leer.
+        next.rooms = next.rooms.map((r) => ({ ...r, tenant_phone: r.tenant_phone ?? null, rent_paid: r.rent_paid ?? [], renewal_done_for: r.renewal_done_for ?? null }));
+        next.properties = next.properties.map((p) => ({ ...p, commission_paid: p.commission_paid ?? [] }));
       }
       if (!cancel) {
         setDb(next);

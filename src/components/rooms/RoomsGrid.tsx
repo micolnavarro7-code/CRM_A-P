@@ -1,6 +1,6 @@
 "use client";
 
-import { Bath, CalendarRange, DoorOpen, KeyRound, Maximize, Pencil, Plus, Trash2, User } from "lucide-react";
+import { Bath, CalendarRange, DoorOpen, KeyRound, Maximize, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
 import { useState } from "react";
 import { datef, eur0f, numf, todayISO } from "@/lib/format";
 import { AVISO_DIAS, diasFinContrato, habitacionesDe } from "@/lib/stats";
@@ -57,6 +57,11 @@ export function RoomsGrid({ p }: { p: Property }) {
                   ) : (
                     <>
                       <p className="flex items-center gap-1.5 font-medium"><User size={14} className="text-muted" />{r.tenant_name || "Sin nombre"}</p>
+                      {r.tenant_phone && (
+                        <a href={`tel:${r.tenant_phone.replace(/\s+/g, "")}`} className="num mt-1 flex items-center gap-1.5 text-[12px] text-ink-2 hover:text-blue-brand">
+                          <Phone size={13} className="text-muted" />{r.tenant_phone}
+                        </a>
+                      )}
                       {(r.start_date || r.end_date) && (
                         <p className="num mt-1 flex items-center gap-1.5 text-[12px] text-ink-2">
                           <CalendarRange size={13} className="text-muted" />

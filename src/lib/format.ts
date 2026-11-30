@@ -68,6 +68,11 @@ export function nights(a: string, b: string) {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 }
 
+/** Añade o quita un mes (día 1) de una lista de meses, devolviendo una nueva ordenada. */
+export function toggleMes(meses: string[], mes: string): string[] {
+  return meses.includes(mes) ? meses.filter((m) => m !== mes) : [...meses, mes].sort();
+}
+
 /** UUID v4. `crypto.randomUUID` solo existe en contextos seguros (https/localhost);
  *  al abrir la app por IP local desde el móvil hace falta la alternativa. */
 export function uid(): string {

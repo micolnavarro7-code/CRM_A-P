@@ -14,7 +14,7 @@ function blank(category: Category): Property {
     id: uid(), category, code: "", name: "", address: "", city: "", type: "Piso",
     status: "disponible", price: null, bedrooms: null, bathrooms: null,
     built_m2: null, useful_m2: null, owner_id: null, business_model: "gestion", agency_pct: 0.25,
-    cleaning_by_owner: false, default_cleaning: 0, photo_url: null, tags: [], updated_at: todayISO(),
+    cleaning_by_owner: false, default_cleaning: 0, photo_url: null, tags: [], commission_paid: [], updated_at: todayISO(),
   };
 }
 

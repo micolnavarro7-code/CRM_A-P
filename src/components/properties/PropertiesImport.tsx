@@ -136,7 +136,7 @@ export function parseProperties(rows: Pick[], db: DB): (Row | string)[] {
         owner_id, business_model: model, agency_pct: pct,
         cleaning_by_owner: model === "gestion" && !venta && parseBool(pick("limpiezaProp")),
         default_cleaning: venta ? 0 : parseNum(pick("limpieza")) ?? 0,
-        photo_url: null, tags: [], updated_at: todayISO(),
+        photo_url: null, tags: [], commission_paid: [], updated_at: todayISO(),
       },
     };
   });

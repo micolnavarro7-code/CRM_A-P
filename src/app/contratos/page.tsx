@@ -35,9 +35,9 @@ export default function Contratos() {
   function exportar() {
     downloadCSV(
       `contratos-${todayISO()}`,
-      ["Piso", "Habitación", "Estado habitación", "Inquilino", "Renta €/mes", "Inicio", "Fin", "Contrato"],
+      ["Piso", "Habitación", "Estado habitación", "Inquilino", "Teléfono", "Renta €/mes", "Inicio", "Fin", "Contrato"],
       lista.map(({ room: r, property: p }) => [
-        p.name, r.name, r.status === "alquilada" ? "Alquilada" : "Reservada", r.tenant_name, r.rent,
+        p.name, r.name, r.status === "alquilada" ? "Alquilada" : "Reservada", r.tenant_name, r.tenant_phone, r.rent,
         r.start_date ? datef(r.start_date) : null, r.end_date ? datef(r.end_date) : null, r.contract_done ? "Hecho" : "Pendiente",
       ]),
     );

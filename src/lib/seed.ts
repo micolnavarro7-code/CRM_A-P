@@ -3,7 +3,7 @@
 // reproduce esas cifras. Nombres de huéspedes y nº de reserva son ficticios.
 
 import { monthISO, r2, uid } from "./format";
-import type { Booking, Channel, Contact, DB, MonthlyCost, Property, Room } from "./types";
+import type { Booking, Channel, Contact, DB, Deposit, MonthlyCost, Property, Room, Transaction } from "./types";
 
 // PRNG determinista para que la semilla sea siempre igual.
 function rng(seed: number) {
@@ -30,7 +30,13 @@ const ID = {
   fuencisla: "00000000-0000-4000-8000-0000000000b1",
   propLaxe: "00000000-0000-4000-8000-0000000000b2",
   arrendDenia: "00000000-0000-4000-8000-0000000000b3",
+  huertas: "00000000-0000-4000-8000-0000000000d1",
+  bardala: "00000000-0000-4000-8000-0000000000d2",
+  puente: "00000000-0000-4000-8000-0000000000d3",
 };
+
+// Meses de 2026 (día 1) a partir de una lista de índices 0..11.
+const meses2026 = (idx: number[]) => idx.map((m) => monthISO(2026, m));
 
 const HUESPEDES = [
   "Laura Gómez", "Marc Dubois", "Sofía Martín", "Jan Kowalski", "Lucía Fernández", "Tom Becker",
@@ -58,6 +64,7 @@ const propiedad = (p: Partial<Property> & Pick<Property, "id" | "name" | "code" 
   default_cleaning: 60,
   photo_url: null,
   tags: [],
+  commission_paid: [],
   updated_at: "2026-09-01",
   ...p,
 });
@@ -93,10 +100,11 @@ const DIAS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const EJEMPLO = { label: "Ejemplo", color: "#64748B" };
 const HAB = { malasana: "00000000-0000-4000-8000-0000000000c1", ruzafa: "00000000-0000-4000-8000-0000000000c2" };
 
-type H = [name: string, rent: number, m2: number, bano: boolean, status: Room["status"], tenant?: string, desde?: string, hasta?: string, contrato?: boolean, notes?: string];
-const habitacion = (property_id: string, [name, rent, size_m2, private_bath, status, tenant, desde, hasta, contrato, notes]: H): Room => ({
+type H = [name: string, rent: number, m2: number, bano: boolean, status: Room["status"], tenant?: string, desde?: string, hasta?: string, contrato?: boolean, notes?: string, tel?: string, pagados?: number[]];
+const habitacion = (property_id: string, [name, rent, size_m2, private_bath, status, tenant, desde, hasta, contrato, notes, tel, pagados]: H): Room => ({
   id: uid(), property_id, name, status, rent, size_m2, private_bath, contract_done: !!contrato,
-  tenant_name: tenant ?? null, start_date: desde ?? null, end_date: hasta ?? null, notes: notes ?? null,
+  tenant_name: tenant ?? null, tenant_phone: tel ?? null, start_date: desde ?? null, end_date: hasta ?? null,
+  rent_paid: (pagados ?? []).map((m) => monthISO(2026, m)), renewal_done_for: null, notes: notes ?? null,
 });
 
 export function ejemplosHabitaciones(): { properties: Property[]; rooms: Room[] } {
@@ -113,17 +121,17 @@ export function ejemplosHabitaciones(): { properties: Property[]; rooms: Room[] 
     ],
     rooms: [
       ...([
-        ["Habitación 1 · exterior", 520, 14, true, "alquilada", "Lucía Fernández", "2026-02-01", "2027-01-31", true],
-        ["Habitación 2", 450, 11, false, "alquilada", "Marc Dubois", "2026-09-01", "2027-06-30", false, "Entró en septiembre: falta firmar el contrato."],
-        ["Habitación 3", 430, 10, false, "alquilada", "Sofía Martín", "2025-10-01", "2026-11-15", true],
+        ["Habitación 1 · exterior", 520, 14, true, "alquilada", "Lucía Fernández", "2026-02-01", "2027-01-31", true, undefined, "612 345 678", [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+        ["Habitación 2", 450, 11, false, "alquilada", "Marc Dubois", "2026-09-01", "2027-06-30", false, "Entró en septiembre: falta firmar el contrato.", "633 221 100", [8, 9]],
+        ["Habitación 3", 430, 10, false, "alquilada", "Sofía Martín", "2025-10-01", "2026-11-15", true, "Octubre pendiente de cobro.", "655 010 203", [0, 1, 2, 3, 4, 5, 6, 7, 8]],
         ["Habitación 4", 400, 9, false, "libre", undefined, undefined, undefined, false, "Recién pintada. Lista para entrar."],
-        ["Habitación 5", 380, 8, false, "reservada", "Jan Kowalski", "2026-11-01", "2027-07-31", false, "Señal de 200 € pagada."],
+        ["Habitación 5", 380, 8, false, "reservada", "Jan Kowalski", "2026-11-01", "2027-07-31", false, "Señal de 200 € pagada.", "677 998 877"],
       ] as H[]).map((h) => habitacion(HAB.malasana, h)),
       ...([
-        ["Habitación 1", 420, 12, false, "alquilada", "Emma Rossi", "2026-01-15", "2026-12-31", true],
-        ["Habitación 2", 390, 10, false, "alquilada", "Diego Torres", "2026-03-01", "2027-02-28", true],
+        ["Habitación 1", 420, 12, false, "alquilada", "Emma Rossi", "2026-01-15", "2026-12-31", true, undefined, "622 334 455", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
+        ["Habitación 2", 390, 10, false, "alquilada", "Diego Torres", "2026-03-01", "2027-02-28", true, undefined, "644 556 677", [2, 3, 4, 5, 6, 7, 8, 9]],
         ["Habitación 3", 360, 9, false, "libre"],
-        ["Habitación 4 · con balcón", 450, 13, true, "alquilada", "Julia Weber", "2026-09-01", "2027-06-30", true],
+        ["Habitación 4 · con balcón", 450, 13, true, "alquilada", "Julia Weber", "2026-09-01", "2027-06-30", true, undefined, "688 112 233", [8, 9]],
       ] as H[]).map((h) => habitacion(HAB.ruzafa, h)),
     ],
   };
@@ -189,6 +197,35 @@ function reservasDelMes(
   });
 }
 
+// Pendientes de ejemplo (facturas por cobrar, gastos e impuestos por pagar).
+// Algunos con fecha anterior a finales de 2026 para que salgan como «vencidos».
+function ejemploPendientes(): Transaction[] {
+  type T = [kind: Transaction["kind"], category: string, concept: string, amount: number, date: string, property_id?: string];
+  const filas: T[] = [
+    ["ingreso", "Factura", "Comisión octubre · Huertas", 320, "2026-11-05", ID.huertas],
+    ["ingreso", "Factura", "Comisión noviembre · Cuéllar", 536, "2026-12-05", ID.cuellar],
+    ["gasto", "Fontanería", "Reparación fuga · Piso Malasaña", 145, "2026-11-20", HAB.malasana],
+    ["gasto", "Seguro", "Seguro de hogar · Dénia", 210, "2026-12-15", ID.denia],
+    ["gasto", "Impuestos", "IVA 4T 2026", 1240, "2027-01-20"],
+    ["gasto", "Impuestos", "IBI 2026 · Laxe", 380, "2026-11-15", ID.laxe],
+  ];
+  return filas.map(([kind, category, concept, amount, date, property_id]) => ({
+    id: uid(), property_id: property_id ?? null, contact_id: null, kind, category, concept, amount, date, status: "pendiente", source: "manual",
+  }));
+}
+
+// Fianzas de ejemplo aún en depósito (sin devolver).
+function ejemploFianzas(): Deposit[] {
+  type F = [amount: number, received_date: string, deposited_at: string, notes: string, property_id: string];
+  const filas: F[] = [
+    [480, "2026-03-01", "Fianzas IVIMA", "Carlos Ibáñez · Huertas H1", ID.huertas],
+    [520, "2026-02-01", "Fianzas IVIMA", "Lucía Fernández · Malasaña H1", HAB.malasana],
+  ];
+  return filas.map(([amount, received_date, deposited_at, notes, property_id]) => ({
+    id: uid(), property_id, contact_id: null, amount, received_date, returned_date: null, returned_amount: null, deposited_at, notes,
+  }));
+}
+
 export function buildSeed(): DB {
   const rand = rng(2026);
   const seq = { n: 0 };
@@ -214,6 +251,22 @@ export function buildSeed(): DB {
   }));
   const hab = ejemplosHabitaciones();
 
+  // Habitaciones de los pisos con comisión. Una vence en diciembre para que se
+  // vea la tarea de renovación de Pedro (aviso 30 días antes del fin de contrato).
+  const roomsComision: Room[] = [
+    ...([
+      ["Habitación 1", 480, 13, true, "alquilada", "Carlos Ibáñez", "2026-03-01", "2027-02-28", true, undefined, "600 111 222", [2, 3, 4, 5, 6, 7, 8, 9]],
+      ["Habitación 2", 450, 11, false, "alquilada", "Nuria Peña", "2025-12-21", "2026-12-20", true, "Contrato a punto de vencer.", "600 333 444", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
+    ] as H[]).map((h) => habitacion(ID.huertas, h)),
+    ...([
+      ["Habitación 1", 430, 12, false, "alquilada", "Said Amrani", "2026-02-01", "2027-01-31", true, undefined, "600 555 666", [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+      ["Habitación 2", 410, 10, false, "libre"],
+    ] as H[]).map((h) => habitacion(ID.bardala, h)),
+    ...([
+      ["Habitación 1", 390, 11, true, "alquilada", "Olga Ramos", "2026-05-01", "2027-04-30", true, undefined, "600 777 888", [4, 5, 6, 7, 8, 9]],
+    ] as H[]).map((h) => habitacion(ID.puente, h)),
+  ];
+
   return {
     contacts: [
       contacto(ID.fuencisla, "propietario", "María Fuencisla", { notes: "Propietaria de Cuéllar. Reparto 50 %; la limpieza se le abona a ella." }),
@@ -236,14 +289,28 @@ export function buildSeed(): DB {
         business_model: "subarriendo", owner_id: ID.arrendDenia,
         tags: [{ label: "Costa", color: "#0EA5E9" }, { label: "Subarriendo", color: "#8B5CF6" }],
       }),
+      // Pisos de habitaciones de los que A&P cobra comisión de gestión (ver cobramosComision):
+      // se lleva si el propietario ya nos la ha pagado mes a mes. Ejemplos para la pestaña «Comisión».
+      propiedad({
+        id: ID.huertas, category: "habitaciones", code: "MAD-HU", name: "Huertas", city: "Madrid", address: "Calle Huertas, Madrid",
+        business_model: "gestion", agency_pct: 0.15, bedrooms: 3, bathrooms: 2, tags: [EJEMPLO], commission_paid: meses2026([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+      }),
+      propiedad({
+        id: ID.bardala, category: "habitaciones", code: "MAD-BA", name: "Bardala", city: "Madrid", address: "Calle Bardala, Madrid",
+        business_model: "gestion", agency_pct: 0.15, bedrooms: 4, bathrooms: 2, tags: [EJEMPLO], commission_paid: meses2026([0, 1, 2, 3, 4, 5, 6, 7]),
+      }),
+      propiedad({
+        id: ID.puente, category: "habitaciones", code: "BIO-PC", name: "Puente Colgante", city: "Portugalete, Bizkaia", address: "Puente Colgante, Portugalete",
+        business_model: "gestion", agency_pct: 0.15, bedrooms: 3, bathrooms: 1, tags: [EJEMPLO], commission_paid: meses2026([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+      }),
       ...hab.properties,
     ],
-    rooms: hab.rooms,
+    rooms: [...hab.rooms, ...roomsComision],
     bookings,
     monthly_costs,
-    transactions: [],
+    transactions: ejemploPendientes(),
     commissions: [],
-    deposits: [],
+    deposits: ejemploFianzas(),
     invoices: [],
     remittances: [],
     maintenance_tickets: [],

@@ -49,6 +49,23 @@ export function contratos(db: DB, today = todayISO()): Contrato[] {
     .sort((a, b) => prioridad(a) - prioridad(b) || (a.room.end_date ?? "9999").localeCompare(b.room.end_date ?? "9999"));
 }
 
+// ---------------------------------------------------------------------
+// Tareas de renovación (Pedro): avisar 30 días antes de que venza un contrato.
+// La tarea está hecha cuando room.renewal_done_for === room.end_date; al
+// cambiar el fin de contrato (renovación/prórroga) la tarea vuelve a salir.
+// ---------------------------------------------------------------------
+export const TAREA_RENOVACION_DIAS = 30;
+
+/** Contratos que vencen en 30 días o menos (o ya vencidos) y aún no ha gestionado Pedro. */
+export function tareasRenovacion(db: DB, today = todayISO()): Contrato[] {
+  const props = new Map(db.properties.map((p) => [p.id, p]));
+  return db.rooms
+    .filter((r) => r.status !== "libre" && r.end_date && props.has(r.property_id) && r.renewal_done_for !== r.end_date)
+    .map((room) => ({ room, property: props.get(room.property_id)!, dias: diasFinContrato(room, today) }))
+    .filter((t) => t.dias != null && t.dias <= TAREA_RENOVACION_DIAS)
+    .sort((a, b) => (a.dias ?? 0) - (b.dias ?? 0));
+}
+
 export function resumenContratos(cs: Contrato[]) {
   return {
     total: cs.length,

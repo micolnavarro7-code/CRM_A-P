@@ -7,7 +7,7 @@ import type { DB, Room, RoomStatus } from "@/lib/types";
 import { CATEGORY, RoomBadge } from "../domain";
 import { CsvImporter, type ImportSpec, type Pick } from "../import/CsvImporter";
 
-const COLUMNS = ["Piso", "Habitación", "Estado", "Renta", "m²", "Baño privado", "Inquilino", "Inicio", "Fin", "Contrato hecho", "Notas"];
+const COLUMNS = ["Piso", "Habitación", "Estado", "Renta", "m²", "Baño privado", "Inquilino", "Teléfono", "Inicio", "Fin", "Contrato hecho", "Notas"];
 
 // Alias aceptados por columna (ya normalizados: «m²» → «m»).
 export const ALIAS: Record<string, string[]> = {
@@ -18,6 +18,7 @@ export const ALIAS: Record<string, string[]> = {
   m2: ["m", "m2", "metros", "tamano", "superficie"],
   bano: ["bano_privado", "bano", "bano_propio"],
   inquilino: ["inquilino", "inquilina", "cliente"],
+  telefono: ["telefono", "movil", "tel", "contacto", "whatsapp"],
   inicio: ["inicio", "inicio_contrato", "inicio_del_contrato", "fecha_inicio", "entrada", "desde"],
   fin: ["fin", "fin_contrato", "fin_del_contrato", "fecha_fin", "salida", "hasta"],
   contrato: ["contrato_hecho", "contrato", "firmado"],
@@ -81,8 +82,10 @@ export function parseRooms(rows: Pick[], db: DB): (Room | string)[] {
       id: uid(), property_id: piso.id, name, status,
       rent: parseNum(pick("renta")) ?? 0, size_m2: parseNum(pick("m2")), private_bath: parseBool(pick("bano")),
       tenant_name: ocupada ? tenant ?? null : null,
+      tenant_phone: ocupada ? pick("telefono") ?? null : null,
       contract_done: ocupada && hecho(pick("contrato")),
       start_date: ocupada ? start : null, end_date: ocupada ? end : null,
+      rent_paid: [], renewal_done_for: null,
       notes: pick("notas") ?? null,
     };
   });
@@ -107,9 +110,9 @@ export function RoomsImport({ onClose }: { onClose: () => void }) {
     template: {
       name: "plantilla-habitaciones",
       rows: [
-        [ejemplo, "Habitación 1 · exterior", "Alquilada", 520, 14, "Sí", "Nombre inquilino", "01/02/2026", "31/01/2027", "Sí", ""],
-        [ejemplo, "Habitación 2", "Reservada", 450, 11, "No", "Otro inquilino", "01/11/2026", "30/06/2027", "No", "Señal pagada"],
-        [ejemplo, "Habitación 3", "Libre", 400, 9, "No", "", "", "", "", "Recién pintada"],
+        [ejemplo, "Habitación 1 · exterior", "Alquilada", 520, 14, "Sí", "Nombre inquilino", "612 345 678", "01/02/2026", "31/01/2027", "Sí", ""],
+        [ejemplo, "Habitación 2", "Reservada", 450, 11, "No", "Otro inquilino", "633 221 100", "01/11/2026", "30/06/2027", "No", "Señal pagada"],
+        [ejemplo, "Habitación 3", "Libre", 400, 9, "No", "", "", "", "", "", "Recién pintada"],
       ],
     },
     parse: (rows) => parseRooms(rows, db),

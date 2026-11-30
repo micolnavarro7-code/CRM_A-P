@@ -1,7 +1,7 @@
 import { CalendarRange, DoorOpen, Luggage, Tag, type LucideIcon } from "lucide-react";
 import { CANALES } from "@/lib/calc";
 import { eurf } from "@/lib/format";
-import type { BookingKind, BusinessModel, Category, Channel, DesgloseCanal, PropertyStatus, RoomStatus } from "@/lib/types";
+import type { BookingKind, BusinessModel, Category, Channel, DesgloseCanal, Property, PropertyStatus, RoomStatus } from "@/lib/types";
 import { Badge } from "./ui";
 
 export const STATUS: Record<PropertyStatus, { label: string; cls: string }> = {
@@ -110,3 +110,17 @@ export const TAG_COLORS = ["#0EA5E9", "#16A34A", "#F59E0B", "#8B5CF6", "#EC4899"
 
 /** URL de la ficha de una propiedad (con query en vez de ruta dinámica, para poder exportar la web estática). */
 export const fichaUrl = (id: string, tab?: string) => `/propiedades/ficha?id=${id}${tab ? `&tab=${tab}` : ""}`;
+
+// ---------------------------------------------------------------------
+// Comisión de gestión: solo marcamos si nos la han pagado en estos pisos.
+// Se reconocen por nombre, código o dirección (sin tildes ni mayúsculas).
+// ---------------------------------------------------------------------
+export const PISOS_COMISION = ["huertas", "bardala", "puente colgante"];
+
+const sinTildes = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** ¿A&P cobra comisión de gestión de esta propiedad y hay que llevar si nos la han pagado? */
+export function cobramosComision(p: Property) {
+  const texto = sinTildes(`${p.name} ${p.code ?? ""} ${p.address ?? ""}`);
+  return PISOS_COMISION.some((k) => texto.includes(k));
+}

@@ -7,7 +7,8 @@ import { Suspense, useState, type ReactNode } from "react";
 import { BookingForm } from "@/components/bookings/BookingForm";
 import { BookingsTable } from "@/components/bookings/BookingsTable";
 import { CSV_COLUMNS, filaCsv } from "@/components/bookings/CsvImport";
-import { AvisoSinDesglose, CATEGORY, MODEL, STATUS, StatusBadge } from "@/components/domain";
+import { AvisoSinDesglose, CATEGORY, cobramosComision, MODEL, STATUS, StatusBadge } from "@/components/domain";
+import { MonthlyToggles } from "@/components/payments/MonthlyToggles";
 import { eurM2 } from "@/components/properties/PropertyCard";
 import { MonthlyCostsEditor } from "@/components/properties/MonthlyCostsEditor";
 import { PropertyForm } from "@/components/properties/PropertyForm";
@@ -17,14 +18,14 @@ import { RoomsGrid } from "@/components/rooms/RoomsGrid";
 import { Button, Card, Empty, Kpi, Loading, PageBanner, Tabs, YearNav } from "@/components/ui";
 import { margenAgencia, ocupacion, resumenAnual, totalAnual } from "@/lib/calc";
 import { downloadCSV } from "@/lib/export";
-import { datef, eur0f, eurf, numf, pctf, r2, rangoMeses, todayISO, yearOf } from "@/lib/format";
+import { datef, eur0f, eurf, numf, pctf, r2, rangoMeses, todayISO, toggleMes, yearOf } from "@/lib/format";
 import { AVISO_DIAS, diasFinContrato, habitacionesDe, resumenHabitaciones } from "@/lib/stats";
 import { useData } from "@/lib/store";
 import type { Property } from "@/lib/types";
 
-type Tab = "habitaciones" | "resumen" | "reservas" | "gastos" | "datos";
+type Tab = "habitaciones" | "resumen" | "reservas" | "gastos" | "comision" | "datos";
 
-const TABS: Tab[] = ["habitaciones", "resumen", "reservas", "gastos", "datos"];
+const TABS: Tab[] = ["habitaciones", "resumen", "reservas", "gastos", "comision", "datos"];
 
 // La ficha va por query (?id=…&tab=…) para que la web se pueda exportar como estática.
 export default function FichaPage() {
@@ -138,6 +139,7 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
     { value: "resumen", label: "Resumen anual" },
     { value: "reservas", label: `Reservas (${reservas.length})` },
     ...(p.business_model === "subarriendo" ? [{ value: "gastos" as Tab, label: "Gastos fijos" }] : []),
+    ...(cobramosComision(p) ? [{ value: "comision" as Tab, label: "Comisión" }] : []),
     { value: "datos", label: "Datos" },
   ];
   // Una pestaña pedida por URL que esta propiedad no tiene → la primera.
@@ -212,11 +214,33 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
             <MonthlyCostsEditor p={p} year={year} />
           </>
         )}
+        {tab === "comision" && <Comision p={p} year={year} />}
         {tab === "datos" && <Datos p={p} ownerName={ownerName} />}
       </Card>
 
       {nueva && <BookingForm propertyId={p.id} onClose={() => setNueva(false)} />}
     </>
+  );
+}
+
+/** Comisión de gestión: marcar los meses en que el propietario ya nos la ha pagado. */
+function Comision({ p, year }: { p: Property; year: number }) {
+  const { update } = useData();
+  const delAnio = p.commission_paid.filter((m) => yearOf(m) === year);
+  const hoy = todayISO();
+  // Meses ya pasados (incluido el actual) de este año sin marcar: comisiones pendientes de cobro.
+  const pendientes = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}-01`)
+    .filter((m) => m.slice(0, 7) <= hoy.slice(0, 7) && !delAnio.includes(m)).length;
+  return (
+    <div>
+      <p className="mb-1 text-sm text-ink-2">
+        Marca los meses de {year} en los que el propietario ya nos ha pagado la comisión de gestión.
+      </p>
+      <p className="mb-4 text-[13px] text-muted">
+        {delAnio.length}/12 cobrados{pendientes > 0 && <span className="text-[#B45309]"> · {pendientes} {pendientes === 1 ? "mes vencido sin cobrar" : "meses vencidos sin cobrar"}</span>}
+      </p>
+      <MonthlyToggles year={year} marked={p.commission_paid} onToggle={(m) => update("properties", p.id, { commission_paid: toggleMes(p.commission_paid, m) })} />
+    </div>
   );
 }
 
