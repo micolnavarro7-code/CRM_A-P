@@ -77,6 +77,7 @@ create table properties (
   default_cleaning   numeric(12,2) not null default 0,
   photo_url          text,
   tags               jsonb not null default '[]',        -- [{ "label": "Playa", "color": "#…" }]
+  commission_paid    jsonb not null default '[]',        -- meses (día 1, "YYYY-MM-01") con la comisión ya pagada
   created_at         timestamptz not null default now(),
   updated_at         date not null default current_date  -- la app la pone al guardar
 );
