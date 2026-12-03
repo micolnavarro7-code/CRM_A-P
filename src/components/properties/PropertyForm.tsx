@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { todayISO, uid } from "@/lib/format";
 import { useData } from "@/lib/store";
 import type { Category, Property } from "@/lib/types";
@@ -20,6 +20,31 @@ function blank(category: Category): Property {
 
 const numOrNull = (v: string) => (v === "" ? null : Number(v));
 
+// Lee la foto elegida y la reduce (máx. 1280 px, JPEG) para guardarla sin que pese demasiado.
+function fileToPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("No se pudo leer la foto."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("El archivo no es una imagen válida."));
+      img.onload = () => {
+        const max = 1280;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("No se pudo procesar la foto."));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 // En habitaciones no hay precio del piso: la renta es la suma de sus habitaciones.
 const PRICE: Partial<Record<Category, { label: string; hint?: string }>> = {
   turistico: { label: "Precio (€ /mes)", hint: "Si lo dejas vacío se muestra la media mensual de reservas." },
@@ -32,6 +57,8 @@ export function PropertyForm({ open, onClose, initial, category = "turistico" }:
   const [ownerName, setOwnerName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loadingPhoto, setLoadingPhoto] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const set = <K extends keyof Property>(k: K, v: Property[K]) => setP((x) => ({ ...x, [k]: v }));
   const owners = db.contacts.filter((c) => c.type === "propietario");
   const venta = p.category === "venta";
@@ -39,6 +66,20 @@ export function PropertyForm({ open, onClose, initial, category = "turistico" }:
   // Cada categoría tiene sus estados; si el actual no existe en la nueva, vuelve a «Disponible».
   const setCategory = (c: Category) =>
     setP((x) => ({ ...x, category: c, status: CATEGORY[c].statuses.includes(x.status) ? x.status : "disponible" }));
+
+  async function onPickPhoto(file: File | undefined) {
+    if (!file) return;
+    setLoadingPhoto(true);
+    setErr(null);
+    try {
+      set("photo_url", await fileToPhoto(file));
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setLoadingPhoto(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
 
   async function save() {
     if (!p.name.trim()) return setErr("El nombre es obligatorio.");
@@ -142,7 +183,27 @@ export function PropertyForm({ open, onClose, initial, category = "turistico" }:
           <Field label="m² construidos"><Input type="number" min="0" value={p.built_m2 ?? ""} onChange={(e) => set("built_m2", numOrNull(e.target.value))} /></Field>
           <Field label="m² útiles"><Input type="number" min="0" value={p.useful_m2 ?? ""} onChange={(e) => set("useful_m2", numOrNull(e.target.value))} /></Field>
         </div>
-        <Field label="Foto (URL)" className="sm:col-span-2"><Input value={p.photo_url ?? ""} onChange={(e) => set("photo_url", e.target.value || null)} placeholder="https://…" /></Field>
+        <Field label="Foto" className="sm:col-span-2">
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => onPickPhoto(e.target.files?.[0])}
+          />
+          <div className="flex items-center gap-3">
+            {p.photo_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={p.photo_url} alt="" className="size-16 shrink-0 rounded-lg border border-line object-cover" />
+            )}
+            <Button type="button" variant="ghost" onClick={() => fileInput.current?.click()} disabled={loadingPhoto}>
+              {loadingPhoto ? "Cargando…" : p.photo_url ? "Cambiar foto" : "Subir foto"}
+            </Button>
+            {p.photo_url && !loadingPhoto && (
+              <Button type="button" variant="ghost" onClick={() => set("photo_url", null)}>Quitar</Button>
+            )}
+          </div>
+        </Field>
 
         <div className="rounded-2xl border border-line bg-page/50 p-4 sm:col-span-2">
           <p className="mb-3 text-sm font-semibold">{venta ? "Propietario" : "Propietario y modelo de negocio"}</p>
