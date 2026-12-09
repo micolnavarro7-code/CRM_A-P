@@ -38,7 +38,7 @@ export default function Ajustes() {
               <p className="mt-1 text-ink-2">
                 {mode === "local"
                   ? "Los datos se guardan solo en este navegador. Para compartirlos con el equipo, conecta Supabase: crea un proyecto, ejecuta supabase/migrations/0001_schema.sql y rellena .env.local (ver .env.local.example)."
-                  : "Conectado a la base de datos compartida. Todos los usuarios ven los mismos datos."}
+                  : "Conectado a Supabase. Cada usuario ve solo los datos de su espacio de trabajo; los miembros de un mismo equipo comparten el suyo."}
               </p>
               <p className="num mt-3 text-xs text-muted">
                 {db.properties.length} propiedades · {db.rooms.length} habitaciones · {db.bookings.length} reservas · {db.monthly_costs.length} meses de gastos fijos
