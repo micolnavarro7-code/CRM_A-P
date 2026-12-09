@@ -33,6 +33,8 @@ const ID = {
   huertas: "00000000-0000-4000-8000-0000000000d1",
   bardala: "00000000-0000-4000-8000-0000000000d2",
   puente: "00000000-0000-4000-8000-0000000000d3",
+  socioA: "00000000-0000-4000-8000-0000000000e1",
+  socioP: "00000000-0000-4000-8000-0000000000e2",
 };
 
 // Meses de 2026 (día 1) a partir de una lista de índices 0..11.
@@ -211,7 +213,37 @@ function ejemploPendientes(): Transaction[] {
   ];
   return filas.map(([kind, category, concept, amount, date, property_id]) => ({
     id: uid(), property_id: property_id ?? null, contact_id: null, kind, category, concept, amount, date, status: "pendiente", source: "manual",
+    payment_method: "banco", scope: "empresa", partner_id: null, partner_entry: null, has_receipt: false, invoice_ref: null,
   }));
+}
+
+// Movimientos ya conciliados (dinero real que ha entrado o salido) para la
+// contabilidad interna de gestión: comisiones cobradas, gastos de empresa por
+// banco/bizum/efectivo y gastos personales pagados por la empresa, que quedan
+// como cuenta con el socio (anticipo o retribución). Repartidos por el año.
+function ejemploContabilidad(): Transaction[] {
+  const mov = (t: Partial<Transaction> & Pick<Transaction, "kind" | "category" | "concept" | "amount" | "date">): Transaction => ({
+    id: uid(), property_id: null, contact_id: null, status: "conciliado", source: "manual",
+    payment_method: "banco", scope: "empresa", partner_id: null, partner_entry: null, has_receipt: false, invoice_ref: null,
+    ...t,
+  });
+  return [
+    // Ingresos de empresa (comisión de gestión y renta de subarriendo).
+    mov({ kind: "ingreso", category: "Comisión", concept: "Comisión gestión febrero · Huertas", amount: 320, date: "2026-02-28", property_id: ID.huertas, invoice_ref: "GES-2026-012", has_receipt: true }),
+    mov({ kind: "ingreso", category: "Comisión", concept: "Comisión gestión mayo · Bardala", amount: 360, date: "2026-05-31", property_id: ID.bardala, invoice_ref: "GES-2026-041", has_receipt: true }),
+    mov({ kind: "ingreso", category: "Comisión", concept: "Comisión gestión septiembre · Puente Colgante", amount: 300, date: "2026-09-30", property_id: ID.puente, invoice_ref: "GES-2026-078", has_receipt: true }),
+    mov({ kind: "ingreso", category: "Renta", concept: "Renta huéspedes 2T · Dénia", amount: 2100, date: "2026-06-30", property_id: ID.denia, invoice_ref: "TUR-2026-030", has_receipt: true }),
+    // Gastos de empresa (deducibles).
+    mov({ kind: "gasto", category: "Software", concept: "Suscripción CRM anual", amount: 240, date: "2026-01-12", payment_method: "banco", invoice_ref: "SW-2026-004", has_receipt: true }),
+    mov({ kind: "gasto", category: "Limpieza", concept: "Limpieza salidas marzo · Laxe", amount: 180, date: "2026-03-31", property_id: ID.laxe, payment_method: "efectivo" }),
+    mov({ kind: "gasto", category: "Gestoría", concept: "Honorarios gestoría 1T", amount: 150, date: "2026-04-05", payment_method: "banco", invoice_ref: "GST-2026-018", has_receipt: true }),
+    mov({ kind: "gasto", category: "Suministros", concept: "Luz bimestre · Dénia", amount: 142, date: "2026-04-15", property_id: ID.denia, payment_method: "banco", has_receipt: true }),
+    mov({ kind: "gasto", category: "Publicidad", concept: "Idealista destacado", amount: 89, date: "2026-07-10", payment_method: "bizum", invoice_ref: "FAC-2026-210", has_receipt: true }),
+    // Gastos personales pagados por la empresa → cuenta con el socio (no deducibles).
+    mov({ kind: "gasto", category: "Otros", concept: "Gasolina · Ángel (personal)", amount: 60, date: "2026-03-20", payment_method: "efectivo", scope: "personal", partner_id: ID.socioA, partner_entry: "anticipo" }),
+    mov({ kind: "gasto", category: "Otros", concept: "Cena cliente · Paula (personal)", amount: 95, date: "2026-08-18", payment_method: "bizum", scope: "personal", partner_id: ID.socioP, partner_entry: "retribucion" }),
+    mov({ kind: "gasto", category: "Otros", concept: "Material oficina · Ángel (personal)", amount: 45, date: "2026-10-02", payment_method: "efectivo", scope: "personal", partner_id: ID.socioA, partner_entry: "anticipo", has_receipt: true }),
+  ];
 }
 
 // Fianzas de ejemplo aún en depósito (sin devolver).
@@ -308,12 +340,16 @@ export function buildSeed(): DB {
     rooms: [...hab.rooms, ...roomsComision],
     bookings,
     monthly_costs,
-    transactions: ejemploPendientes(),
+    transactions: [...ejemploPendientes(), ...ejemploContabilidad()],
     commissions: [],
     deposits: ejemploFianzas(),
     invoices: [],
     remittances: [],
     maintenance_tickets: [],
     documents: [],
+    partners: [
+      { id: ID.socioA, name: "Ángel" },
+      { id: ID.socioP, name: "Paula" },
+    ],
   };
 }

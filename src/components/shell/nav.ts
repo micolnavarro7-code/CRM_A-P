@@ -1,4 +1,4 @@
-import { FileSignature, LayoutDashboard, Receipt, Settings, type LucideIcon } from "lucide-react";
+import { Calculator, FileSignature, LayoutDashboard, Receipt, Settings, type LucideIcon } from "lucide-react";
 import type { Category } from "@/lib/types";
 import { CATEGORIES, CATEGORY } from "../domain";
 
@@ -10,5 +10,6 @@ export const NAV: NavItem[] = [
   ...CATEGORIES.map((c) => ({ label: CATEGORY[c].nav, icon: CATEGORY[c].icon, href: `/#${c}`, category: c })),
   { label: "Contratos", icon: FileSignature, href: "/contratos" },
   { label: "Pendientes", icon: Receipt, href: "/pendientes" },
+  { label: "Contabilidad", icon: Calculator, href: "/contabilidad" },
   { label: "Ajustes", icon: Settings, href: "/ajustes" },
 ];

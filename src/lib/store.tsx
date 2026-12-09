@@ -48,6 +48,11 @@ export function readLocal(): DB | null {
         db.bookings = db.bookings.map((b) => (b.kind === undefined ? { ...b, kind: "reserva", bookings_count: null, nights_occupied: null, channel_split: null } : b));
         saveLocal(db);
       }
+      // Movimientos anteriores a la contabilidad interna (forma de pago, empresa/personal…).
+      if (db.transactions.some((t) => (t as { payment_method?: unknown }).payment_method === undefined)) {
+        db.transactions = db.transactions.map((t) => conContabilidad(t as unknown as Record<string, unknown>) as unknown as (typeof db.transactions)[number]);
+        saveLocal(db);
+      }
       // Habitaciones anteriores al teléfono, los pagos de renta y la tarea de renovación.
       if (db.rooms.some((r) => r.rent_paid === undefined || r.tenant_phone === undefined || r.renewal_done_for === undefined)) {
         db.rooms = db.rooms.map((r) => ({ ...r, tenant_phone: r.tenant_phone ?? null, rent_paid: r.rent_paid ?? [], renewal_done_for: r.renewal_done_for ?? null }));
@@ -96,7 +101,20 @@ type Store = {
 // Supabase devuelve como mucho 1000 filas por consulta: se piden por páginas.
 const PAGE = 1000;
 // Tablas con created_at: se cargan en orden de alta, como en modo local.
-const CON_ALTA = new Set<TableName>(["contacts", "properties", "rooms", "bookings", "transactions"]);
+const CON_ALTA = new Set<TableName>(["contacts", "properties", "rooms", "bookings", "transactions", "partners"]);
+
+/** Campos de contabilidad (migración 0008) con sus valores por defecto, para datos previos. */
+function conContabilidad(t: Record<string, unknown>) {
+  return {
+    ...t,
+    payment_method: t.payment_method ?? "banco",
+    scope: t.scope ?? "empresa",
+    partner_id: t.partner_id ?? null,
+    partner_entry: t.partner_entry ?? null,
+    has_receipt: t.has_receipt ?? false,
+    invoice_ref: t.invoice_ref ?? null,
+  };
+}
 
 async function fetchAll(sb: SupabaseClient, t: TableName) {
   const rows: Record<string, unknown>[] = [];
@@ -157,6 +175,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         // damos valores por defecto para que la app no se rompa al leer.
         next.rooms = next.rooms.map((r) => ({ ...r, tenant_phone: r.tenant_phone ?? null, rent_paid: r.rent_paid ?? [], renewal_done_for: r.renewal_done_for ?? null }));
         next.properties = next.properties.map((p) => ({ ...p, commission_paid: p.commission_paid ?? [] }));
+        next.transactions = next.transactions.map((t) => conContabilidad(t as unknown as Record<string, unknown>) as unknown as (typeof next.transactions)[number]);
       }
       if (!cancel) {
         setDb(next);

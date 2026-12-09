@@ -119,6 +119,12 @@ export type MonthlyCost = {
 
 export type TxKind = "ingreso" | "gasto";
 export type TxStatus = "conciliado" | "pendiente";
+/** Cómo se cobró/pagó el movimiento. */
+export type PaymentMethod = "banco" | "bizum" | "efectivo";
+/** empresa = contabilidad de la empresa; personal = gasto del socio pagado por la empresa. */
+export type TxScope = "empresa" | "personal";
+/** Un gasto personal pagado por la empresa queda como cuenta con el socio. */
+export type PartnerEntry = "anticipo" | "retribucion";
 export type Transaction = {
   id: ID;
   property_id: ID | null;
@@ -129,7 +135,20 @@ export type Transaction = {
   amount: number;
   date: string;
   status: TxStatus;
-  source: "manual" | "mantenimiento" | "banco";
+  source: "manual" | "mantenimiento" | "banco" | "importado";
+  // Contabilidad interna de gestión (migración 0008).
+  payment_method: PaymentMethod;
+  scope: TxScope;
+  partner_id: ID | null; // socio del gasto personal
+  partner_entry: PartnerEntry | null;
+  has_receipt: boolean; // hay factura/justificante
+  invoice_ref: string | null; // nº o referencia (de su prefijo sale la serie GES/TUR/CUE/ALQ)
+};
+
+/** Socio de la empresa (para el marcado empresa/personal). */
+export type Partner = {
+  id: ID;
+  name: string;
 };
 
 export type Commission = {
@@ -220,6 +239,7 @@ export type Tables = {
   remittances: Remittance;
   maintenance_tickets: Ticket;
   documents: Document;
+  partners: Partner;
 };
 export type TableName = keyof Tables;
 export type DB = { [K in TableName]: Tables[K][] };
@@ -237,4 +257,5 @@ export const TABLES: TableName[] = [
   "remittances",
   "maintenance_tickets",
   "documents",
+  "partners",
 ];

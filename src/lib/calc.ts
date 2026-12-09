@@ -213,7 +213,7 @@ export type Movimiento = {
   concept: string;
   amount: number;
   status: TxStatus;
-  origen: "reserva" | "resumen" | "manual" | "mantenimiento" | "banco";
+  origen: "reserva" | "resumen" | "manual" | "mantenimiento" | "banco" | "importado";
   contact_id: string | null;
 };
 

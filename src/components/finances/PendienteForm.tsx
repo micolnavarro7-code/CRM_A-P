@@ -40,6 +40,14 @@ export function PendienteForm({ initial, tipoInicial, onClose }: { initial?: Tra
         date,
         status: "pendiente",
         source: initial?.source ?? "manual",
+        // Campos de contabilidad (0008): un pendiente nace como movimiento de
+        // empresa por banco; se detalla luego desde Contabilidad.
+        payment_method: initial?.payment_method ?? "banco",
+        scope: initial?.scope ?? "empresa",
+        partner_id: initial?.partner_id ?? null,
+        partner_entry: initial?.partner_entry ?? null,
+        has_receipt: initial?.has_receipt ?? false,
+        invoice_ref: initial?.invoice_ref ?? null,
       };
       if (initial) await update("transactions", initial.id, row);
       else await insert("transactions", row);
