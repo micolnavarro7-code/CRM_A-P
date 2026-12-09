@@ -113,6 +113,27 @@ export function cuentasSocios(db: DB, p?: Periodo): CuentaSocio[] {
   return [...m.values()];
 }
 
+export type CajaSocio = { partner_id: string; ingresos: number; gastos: number; neto: number; n: number };
+
+/**
+ * Caja por socio: neto que ha movido cada socio (todo lo que lleva asignado,
+ * sea empresa o personal). Refleja las columnas por socio de la hoja de caja.
+ */
+export function cajaPorSocio(db: DB, p?: Periodo): CajaSocio[] {
+  const tx = db.transactions.filter((t) => t.partner_id && (!p || enPeriodo(t, p)));
+  const m = new Map<string, CajaSocio>();
+  for (const t of tx) {
+    const id = t.partner_id!;
+    let c = m.get(id);
+    if (!c) m.set(id, (c = { partner_id: id, ingresos: 0, gastos: 0, neto: 0, n: 0 }));
+    if (t.kind === "ingreso") c.ingresos = r2(c.ingresos + t.amount);
+    else c.gastos = r2(c.gastos + t.amount);
+    c.neto = r2(c.ingresos - c.gastos);
+    c.n++;
+  }
+  return [...m.values()];
+}
+
 /** Efectivo del periodo (para pasar al gestor). */
 export function totalesEfectivo(db: DB, p: Periodo) {
   const tx = db.transactions.filter((t) => t.payment_method === "efectivo" && enPeriodo(t, p));

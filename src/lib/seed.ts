@@ -240,9 +240,9 @@ function ejemploContabilidad(): Transaction[] {
     mov({ kind: "gasto", category: "Suministros", concept: "Luz bimestre · Dénia", amount: 142, date: "2026-04-15", property_id: ID.denia, payment_method: "banco", has_receipt: true }),
     mov({ kind: "gasto", category: "Publicidad", concept: "Idealista destacado", amount: 89, date: "2026-07-10", payment_method: "bizum", invoice_ref: "FAC-2026-210", has_receipt: true }),
     // Gastos personales pagados por la empresa → cuenta con el socio (no deducibles).
-    mov({ kind: "gasto", category: "Otros", concept: "Gasolina · Ángel (personal)", amount: 60, date: "2026-03-20", payment_method: "efectivo", scope: "personal", partner_id: ID.socioA, partner_entry: "anticipo" }),
-    mov({ kind: "gasto", category: "Otros", concept: "Cena cliente · Paula (personal)", amount: 95, date: "2026-08-18", payment_method: "bizum", scope: "personal", partner_id: ID.socioP, partner_entry: "retribucion" }),
-    mov({ kind: "gasto", category: "Otros", concept: "Material oficina · Ángel (personal)", amount: 45, date: "2026-10-02", payment_method: "efectivo", scope: "personal", partner_id: ID.socioA, partner_entry: "anticipo", has_receipt: true }),
+    mov({ kind: "gasto", category: "Otros", concept: "Gasolina · Pedro (personal)", amount: 60, date: "2026-03-20", payment_method: "efectivo", scope: "personal", partner_id: ID.socioA, partner_entry: "anticipo" }),
+    mov({ kind: "gasto", category: "Otros", concept: "Cena cliente · Alex (personal)", amount: 95, date: "2026-08-18", payment_method: "bizum", scope: "personal", partner_id: ID.socioP, partner_entry: "retribucion" }),
+    mov({ kind: "gasto", category: "Otros", concept: "Material oficina · Pedro (personal)", amount: 45, date: "2026-10-02", payment_method: "efectivo", scope: "personal", partner_id: ID.socioA, partner_entry: "anticipo", has_receipt: true }),
   ];
 }
 
@@ -348,8 +348,8 @@ export function buildSeed(): DB {
     maintenance_tickets: [],
     documents: [],
     partners: [
-      { id: ID.socioA, name: "Ángel" },
-      { id: ID.socioP, name: "Paula" },
+      { id: ID.socioA, name: "Pedro" },
+      { id: ID.socioP, name: "Alex" },
     ],
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Building2, CalendarPlus, ChevronDown, FileUp, Menu, Search, Zap } from "lucide-react";
+import { Bell, Building2, CalendarPlus, ChevronDown, Calculator, FileUp, Menu, Search, Zap } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MESES, monthOf, todayISO } from "@/lib/format";
@@ -9,6 +9,7 @@ import { useData } from "@/lib/store";
 import type { Room } from "@/lib/types";
 import { BookingForm } from "../bookings/BookingForm";
 import { CsvImport } from "../bookings/CsvImport";
+import { ContabilidadImport } from "../finances/ContabilidadImport";
 import { fichaUrl } from "../domain";
 import { PropertiesImport } from "../properties/PropertiesImport";
 import { PropertyForm } from "../properties/PropertyForm";
@@ -41,7 +42,7 @@ function Dropdown({ trigger, children, align = "right", width = "w-72" }: { trig
 
 const iconBtn = "relative grid size-10 place-items-center rounded-xl text-ink-2 transition hover:bg-page hover:text-ink";
 
-type Accion = "reserva" | "importar" | "propiedad" | "importar-propiedades" | "importar-habitaciones";
+type Accion = "reserva" | "importar" | "propiedad" | "importar-propiedades" | "importar-habitaciones" | "importar-contabilidad";
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const { db } = useData();
@@ -112,6 +113,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
     { v: "importar-propiedades", label: "Importar propiedades (CSV)", icon: FileUp, sep: true },
     { v: "importar-habitaciones", label: "Importar habitaciones (CSV)", icon: FileUp },
     { v: "importar", label: "Importar reservas (CSV)", icon: FileUp },
+    { v: "importar-contabilidad", label: "Importar contabilidad (Excel)", icon: Calculator, sep: true },
   ];
 
   return (
@@ -207,6 +209,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       {accion === "propiedad" && <PropertyForm open onClose={() => setAccion(null)} />}
       {accion === "importar-propiedades" && <PropertiesImport onClose={() => setAccion(null)} />}
       {accion === "importar-habitaciones" && <RoomsImport onClose={() => setAccion(null)} />}
+      {accion === "importar-contabilidad" && <ContabilidadImport onClose={() => setAccion(null)} />}
     </>
   );
 }

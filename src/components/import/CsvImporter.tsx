@@ -55,6 +55,57 @@ export function readRows(text: string, alias: Record<string, string[]>): Pick[] 
   );
 }
 
+/** Celda de Excel → texto: las fechas a ISO, el resto tal cual (sin espacios). */
+function cellStr(v: unknown): string {
+  if (v == null) return "";
+  if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
+  return String(v).trim();
+}
+
+/**
+ * Filas de una hoja .xlsx (array de arrays). Busca la fila de cabecera entre las
+ * primeras (puede haber una fila de totales encima) escogiendo la que más
+ * columnas conocidas tenga. null si no reconoce ninguna.
+ */
+export function readRowsXlsx(data: unknown[][], alias: Record<string, string[]>): Pick[] | null {
+  if (!data?.length) return null;
+  const known = new Set(Object.values(alias).flat());
+  let headerIdx = -1;
+  let best = 0;
+  for (let i = 0; i < Math.min(8, data.length); i++) {
+    const n = (data[i] ?? []).reduce((acc: number, c) => acc + (known.has(normKey(cellStr(c))) ? 1 : 0), 0);
+    if (n > best) { best = n; headerIdx = i; }
+  }
+  if (headerIdx < 0) return null;
+  const headers = (data[headerIdx] ?? []).map((c) => normKey(cellStr(c)));
+  // Para cada campo, la primera columna cuya cabecera sea uno de sus alias.
+  const colFor = (field: string) => {
+    for (const a of alias[field]) { const j = headers.indexOf(a); if (j >= 0) return j; }
+    return -1;
+  };
+  const cols = Object.fromEntries(Object.keys(alias).map((f) => [f, colFor(f)])) as Record<string, number>;
+  return data.slice(headerIdx + 1).map(
+    (row): Pick =>
+      (field) => {
+        const j = cols[field];
+        if (j < 0) return undefined;
+        return cellStr(row?.[j]) || undefined;
+      },
+  );
+}
+
+const esExcel = (name: string) => /\.xlsx?$/i.test(name);
+
+/** Lee un archivo (CSV o Excel) a filas Pick según los alias del spec. */
+export async function readFile(file: File, alias: Record<string, string[]>): Promise<Pick[] | null> {
+  if (esExcel(file.name)) {
+    const { default: readXlsxFile } = await import("read-excel-file");
+    const rows = (await readXlsxFile(file)) as unknown[][];
+    return readRowsXlsx(rows, alias);
+  }
+  return readRows(decodeCsv(await file.arrayBuffer()), alias);
+}
+
 export function CsvImporter<T extends object>({ spec, onClose }: { spec: ImportSpec<T>; onClose: () => void }) {
   const [parsed, setParsed] = useState<Parsed<T>[] | null>(null);
   const [fileName, setFileName] = useState("");
@@ -68,8 +119,8 @@ export function CsvImporter<T extends object>({ spec, onClose }: { spec: ImportS
     setDone(null);
     setErr(null);
     setParsed(null);
-    const rows = readRows(decodeCsv(await file.arrayBuffer()), spec.alias);
-    if (!rows) return setErr("No se reconoce ninguna columna. La primera fila debe tener los nombres de columna: descarga la plantilla para verlos.");
+    const rows = await readFile(file, spec.alias);
+    if (!rows) return setErr("No se reconoce ninguna columna. La fila de cabecera debe tener los nombres de columna: descarga la plantilla para verlos.");
     // +1 por la cabecera y +1 porque las filas de la hoja empiezan en 1.
     setParsed(spec.parse(rows).map((x, i) => (typeof x === "string" ? { row: i + 2, error: x } : { row: i + 2, item: x })));
   }
@@ -119,10 +170,10 @@ export function CsvImporter<T extends object>({ spec, onClose }: { spec: ImportS
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <label className="bg-cta inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-sm font-medium text-white">
-              <FileUp size={16} /> {fileName ? "Elegir otro archivo" : "Elegir archivo CSV"}
+              <FileUp size={16} /> {fileName ? "Elegir otro archivo" : "Elegir archivo (CSV o Excel)"}
               <input
                 type="file"
-                accept=".csv,text/csv"
+                accept=".csv,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 className="hidden"
                 onChange={(e) => {
                   if (e.target.files?.[0]) handle(e.target.files[0]);

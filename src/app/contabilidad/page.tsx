@@ -7,6 +7,7 @@ import { fichaUrl } from "@/components/domain";
 import { Badge, Button, Card, cx, Empty, FilterChip, PageBanner, SectionHeader, StatStrip, YearNav, type Stat } from "@/components/ui";
 import {
   aniosConMovimientos,
+  cajaPorSocio,
   cuentasSocios,
   enPeriodo,
   firmado,
@@ -27,7 +28,11 @@ const td = "px-3 py-2.5 whitespace-nowrap";
 export default function Contabilidad() {
   const { db } = useData();
   const anios = useMemo(() => aniosConMovimientos(db), [db]);
-  const [year, setYear] = useState(() => anios[0] ?? new Date().getFullYear());
+  // Abre en el año en curso si tiene movimientos; si no, en el más reciente.
+  const [year, setYear] = useState(() => {
+    const now = new Date().getFullYear();
+    return anios.includes(now) ? now : anios[0] ?? now;
+  });
   const [quarter, setQuarter] = useState<number | undefined>(undefined);
   const periodo: Periodo = useMemo(() => ({ year, quarter }), [year, quarter]);
 
@@ -39,6 +44,7 @@ export default function Contabilidad() {
     [db.transactions, periodo],
   );
   const { filas, total } = useMemo(() => resumenPorInmueble(db, periodo), [db, periodo]);
+  const caja = useMemo(() => cajaPorSocio(db, periodo), [db, periodo]);
   const socios = useMemo(() => cuentasSocios(db, periodo), [db, periodo]);
   const tot = useMemo(() => totales(db, periodo), [db, periodo]);
   const efe = useMemo(() => totalesEfectivo(db, periodo), [db, periodo]);
@@ -138,7 +144,40 @@ export default function Contabilidad() {
             </Card>
           </section>
 
-          {/* Cuentas con los socios */}
+          {/* Caja por socio: lo que ha movido cada uno (hoja Pedro/Alex) */}
+          {caja.length > 0 && (
+            <section>
+              <SectionHeader icon={<Wallet size={20} />} iconCls="bg-[#DBEAFE] text-[#1D4ED8]" title="Caja por socio" count={caja.length} sub="Neto que ha movido cada socio en el periodo" />
+              <Card className="!p-0">
+                <div className="scroll-thin overflow-x-auto">
+                  <table className="num w-full min-w-[560px] text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-xs text-muted">
+                        <th className={td}>Socio</th>
+                        <th className={cx(td, "text-right")}>Entradas</th>
+                        <th className={cx(td, "text-right")}>Salidas</th>
+                        <th className={cx(td, "text-right")}>Neto</th>
+                        <th className={cx(td, "text-right")}>Movs.</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {caja.map((c) => (
+                        <tr key={c.partner_id} className="border-b border-line last:border-0 hover:bg-page/60">
+                          <td className={cx(td, "font-medium")}>{socioNombre.get(c.partner_id) ?? "—"}</td>
+                          <td className={cx(td, "text-right text-ingreso")}>{c.ingresos ? eurf(c.ingresos) : "—"}</td>
+                          <td className={cx(td, "text-right text-gasto")}>{c.gastos ? eurf(c.gastos) : "—"}</td>
+                          <td className={cx(td, "text-right font-semibold", c.neto < 0 ? "text-gasto" : "text-beneficio")}>{eurf(c.neto)}</td>
+                          <td className={cx(td, "text-right text-ink-2")}>{c.n}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </section>
+          )}
+
+          {/* Cuentas con los socios (gastos personales pagados por la empresa) */}
           {socios.length > 0 && (
             <section>
               <SectionHeader icon={<Users size={20} />} iconCls="bg-[#EDE9FE] text-[#6D28D9]" title="Cuentas con los socios" count={socios.length} sub="Gastos personales pagados por la empresa (no deducibles)" />
@@ -171,7 +210,7 @@ export default function Contabilidad() {
 
           {/* Movimientos */}
           <section>
-            <SectionHeader icon={<Wallet size={20} />} iconCls="bg-[#DCFCE7] text-[#15803D]" title="Movimientos" count={movs.length} sub={periodoTxt} />
+            <SectionHeader icon={<Receipt size={20} />} iconCls="bg-[#DCFCE7] text-[#15803D]" title="Movimientos" count={movs.length} sub={periodoTxt} />
             <Card className="!p-0">
               <div className="scroll-thin overflow-x-auto">
                 <table className="num w-full min-w-[820px] text-sm">
@@ -196,8 +235,11 @@ export default function Contabilidad() {
                             {t.property_id && <Link href={fichaUrl(t.property_id)} className="ml-2 text-xs text-muted hover:text-blue-brand">{nombre.get(t.property_id)}</Link>}
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                               <span className="text-xs text-muted">{t.category}</span>
+                              {t.partner_id && (
+                                <Badge className="bg-[#DBEAFE] text-[#1D4ED8]">{socioNombre.get(t.partner_id) ?? "socio"}</Badge>
+                              )}
                               {t.scope === "personal" && (
-                                <Badge className="bg-[#EDE9FE] text-[#6D28D9]">Personal · {socioNombre.get(t.partner_id ?? "") ?? "socio"}{t.partner_entry ? ` · ${t.partner_entry}` : ""}</Badge>
+                                <Badge className="bg-[#EDE9FE] text-[#6D28D9]">personal{t.partner_entry ? ` · ${t.partner_entry}` : ""}</Badge>
                               )}
                               {t.status === "pendiente" && <Badge className="bg-[#FEF3C7] text-[#B45309]">Pendiente</Badge>}
                             </div>
