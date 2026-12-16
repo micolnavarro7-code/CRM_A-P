@@ -5,21 +5,22 @@
 // Lo que se añade en Incidencias (con coste) y en Pendientes repercute en el
 // libro de movimientos (tabla transactions).
 
+import { CalendarCheck, Receipt, TrendingUp, Wallet, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Contabilidad } from "@/components/views/Contabilidad";
 import { Estadisticas } from "@/components/views/Estadisticas";
 import { Incidencias } from "@/components/views/Incidencias";
 import { Mes } from "@/components/views/Mes";
 import { Pendientes } from "@/components/views/Pendientes";
-import { Tabs } from "@/components/ui";
+import { SectionTabs } from "@/components/ui";
 
 type Tab = "movimientos" | "pendientes" | "incidencias" | "mes" | "estadisticas";
-const TABS: { value: Tab; label: string }[] = [
-  { value: "movimientos", label: "Movimientos" },
-  { value: "pendientes", label: "Pendientes" },
-  { value: "incidencias", label: "Incidencias" },
-  { value: "mes", label: "Mes" },
-  { value: "estadisticas", label: "Estadísticas" },
+const TABS = [
+  { value: "movimientos" as const, label: "Movimientos", icon: <Wallet size={16} /> },
+  { value: "pendientes" as const, label: "Pendientes", icon: <Receipt size={16} /> },
+  { value: "incidencias" as const, label: "Incidencias", icon: <Wrench size={16} /> },
+  { value: "mes" as const, label: "Mes", icon: <CalendarCheck size={16} /> },
+  { value: "estadisticas" as const, label: "Estadísticas", icon: <TrendingUp size={16} /> },
 ];
 
 export default function ContabilidadHub() {
@@ -34,7 +35,7 @@ export default function ContabilidadHub() {
   };
   return (
     <>
-      <Tabs value={tab} onChange={change} items={TABS} />
+      <SectionTabs value={tab} onChange={change} items={TABS} />
       {tab === "movimientos" ? <Contabilidad /> : tab === "pendientes" ? <Pendientes /> : tab === "incidencias" ? <Incidencias /> : tab === "mes" ? <Mes /> : <Estadisticas />}
     </>
   );

@@ -143,6 +143,30 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   );
 }
 
+// Control segmentado destacado para navegar entre las sub-secciones de un hub
+// (Alquileres, Contabilidad). Más visible que las pestañas de subrayado.
+export function SectionTabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; icon?: ReactNode }[] }) {
+  return (
+    <div className="scroll-thin mb-5 flex gap-1.5 overflow-x-auto rounded-[var(--radius-card)] bg-card p-1.5 shadow-[var(--shadow-card)]">
+      {items.map((i) => (
+        <button
+          key={i.value}
+          type="button"
+          onClick={() => onChange(i.value)}
+          aria-pressed={value === i.value}
+          className={cx(
+            "inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition",
+            value === i.value ? "bg-brand text-white shadow-sm" : "text-ink-2 hover:bg-page hover:text-ink",
+          )}
+        >
+          {i.icon}
+          {i.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------
 // Formularios
 // ---------------------------------------------------------------------

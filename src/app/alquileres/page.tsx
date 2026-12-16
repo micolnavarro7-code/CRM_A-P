@@ -2,17 +2,18 @@
 
 // Hub de Alquileres: Pisos · Inquilinos · Contratos (pestañas).
 
+import { DoorOpen, FileSignature, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Contratos } from "@/components/views/Contratos";
 import { Inquilinos } from "@/components/views/Inquilinos";
 import { Pisos } from "@/components/views/Pisos";
-import { Tabs } from "@/components/ui";
+import { SectionTabs } from "@/components/ui";
 
 type Tab = "pisos" | "inquilinos" | "contratos";
-const TABS: { value: Tab; label: string }[] = [
-  { value: "pisos", label: "Pisos" },
-  { value: "inquilinos", label: "Inquilinos" },
-  { value: "contratos", label: "Contratos" },
+const TABS = [
+  { value: "pisos" as const, label: "Pisos", icon: <DoorOpen size={16} /> },
+  { value: "inquilinos" as const, label: "Inquilinos", icon: <Users size={16} /> },
+  { value: "contratos" as const, label: "Contratos", icon: <FileSignature size={16} /> },
 ];
 
 export default function AlquileresHub() {
@@ -27,7 +28,7 @@ export default function AlquileresHub() {
   };
   return (
     <>
-      <Tabs value={tab} onChange={change} items={TABS} />
+      <SectionTabs value={tab} onChange={change} items={TABS} />
       {tab === "pisos" ? <Pisos /> : tab === "inquilinos" ? <Inquilinos /> : <Contratos />}
     </>
   );
