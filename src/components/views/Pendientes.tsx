@@ -13,7 +13,7 @@ import { pendientes, TIPO, tipoDe, type TipoPendiente } from "@/lib/pendientes";
 import { useData } from "@/lib/store";
 import type { Deposit, Transaction } from "@/lib/types";
 
-export default function Pendientes() {
+export function Pendientes() {
   const { db, update, remove } = useData();
   const hoy = todayISO();
   const p = useMemo(() => pendientes(db, hoy), [db, hoy]);

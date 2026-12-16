@@ -25,7 +25,7 @@ const COLUMNAS = [
 type ColKey = (typeof COLUMNAS)[number]["v"];
 const LS_COLS = "ap-inquilinos-cols";
 
-export default function Inquilinos() {
+export function Inquilinos() {
   const { db, update } = useData();
   const [mes, setMes] = useState(() => monthOf(todayISO()));
   const [vista, setVista] = useState<Vista>("lista");

@@ -11,7 +11,7 @@ import { downloadXLSX } from "@/lib/export";
 import { eur0f, eurf, MESES_CORTOS, pctf, todayISO, yearOf } from "@/lib/format";
 import { useData } from "@/lib/store";
 
-export default function Estadisticas() {
+export function Estadisticas() {
   const { db } = useData();
   const [year, setYear] = useState(yearOf(todayISO()));
   const { kpis, filas, serie } = useMemo(() => estadisticasAlquileres(db, year), [db, year]);

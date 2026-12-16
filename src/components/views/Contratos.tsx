@@ -21,7 +21,7 @@ const FILTROS: { v: Filtro; label: string; test: (c: Contrato) => boolean }[] = 
 
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export default function Contratos() {
+export function Contratos() {
   const { db } = useData();
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [pid, setPid] = useState("");

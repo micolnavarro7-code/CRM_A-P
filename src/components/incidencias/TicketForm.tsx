@@ -6,7 +6,7 @@ import { parcheEstado } from "@/lib/incidencias";
 import { todayISO, uid } from "@/lib/format";
 import { fileToPhoto } from "@/lib/photo";
 import { useData } from "@/lib/store";
-import type { Ticket } from "@/lib/types";
+import type { Ticket, Transaction } from "@/lib/types";
 import { TICKET_CATEGORIES, TICKET_CATEGORY, TICKET_STATUS, TICKET_STATUSES } from "../domain";
 import { Button, Field, Input, Modal, Select } from "../ui";
 
@@ -15,7 +15,7 @@ const PRIORIDAD_LABEL: Record<Ticket["priority"], string> = { baja: "Baja", medi
 
 /** Alta y edición de una incidencia. */
 export function TicketForm({ initial, defaultPropertyId, onClose }: { initial?: Ticket; defaultPropertyId?: string; onClose: () => void }) {
-  const { db, insert, update } = useData();
+  const { db, insert, update, remove } = useData();
   const pisos = db.properties;
   const proveedores = db.contacts.filter((c) => c.type === "proveedor");
 
@@ -47,7 +47,7 @@ export function TicketForm({ initial, defaultPropertyId, onClose }: { initial?: 
     setSaving(true);
     setErr(null);
     try {
-      const row: Ticket = {
+      const base: Ticket = {
         ...t,
         title: t.title.trim(),
         description: t.description?.trim() || null,
@@ -55,8 +55,26 @@ export function TicketForm({ initial, defaultPropertyId, onClose }: { initial?: 
         room_id: rooms.some((r) => r.id === t.room_id) ? t.room_id : null,
         ...parcheEstado(t.status, t.closed_at ?? todayISO()),
       };
+      // Si tiene coste, repercute en la contabilidad como un gasto conciliado ligado a la incidencia.
+      const quiereGasto = base.cost != null && base.cost > 0;
+      const txId = t.transaction_id ?? uid();
+      const row: Ticket = { ...base, transaction_id: quiereGasto ? txId : null };
+
       if (initial) await update("maintenance_tickets", t.id, row);
       else await insert("maintenance_tickets", row);
+
+      if (quiereGasto) {
+        const tx: Transaction = {
+          id: txId, property_id: row.property_id, contact_id: row.provider_id,
+          kind: "gasto", category: TICKET_CATEGORY[row.category].label, concept: `Incidencia · ${row.title}`,
+          amount: row.cost!, date: row.closed_at ?? todayISO(), status: "conciliado", source: "mantenimiento",
+          payment_method: "banco", scope: "empresa", partner_id: null, partner_entry: null, has_receipt: false, invoice_ref: null,
+        };
+        if (t.transaction_id) await update("transactions", txId, tx);
+        else await insert("transactions", tx);
+      } else if (t.transaction_id) {
+        await remove("transactions", t.transaction_id);
+      }
       onClose();
     } catch (e) {
       setErr((e as Error).message);

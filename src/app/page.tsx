@@ -1,351 +1,131 @@
 "use client";
 
-// Panel (portada): las propiedades agrupadas en sus tres líneas de negocio.
+// Panel: resumen del negocio. KPIs arriba, tarjetas de cada área (cada una
+// enlaza a su sección) y un gráfico del año. El detalle vive en cada sección.
 
-import { ArrowRight, Check, FileBarChart, FileSignature, Phone, Plus, Receipt, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, BarChart3, KeyRound, Receipt, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import { IngresosPorCanal } from "@/components/bookings/IngresosPorCanal";
-import { AvisoSinDesglose, CATEGORIES, CATEGORY, fichaUrl, MODEL, STATUS } from "@/components/domain";
-import { PropertyCard } from "@/components/properties/PropertyCard";
-import { PropertyForm } from "@/components/properties/PropertyForm";
-import { ContractsTable, statsContratos } from "@/components/rooms/Contracts";
-import { Button, Card, cx, PageBanner, SectionHeader, StatStrip, type Stat } from "@/components/ui";
-import { contarReservas } from "@/lib/calc";
-import { downloadCSV } from "@/lib/export";
-import { datef, eur0f, eurf, MESES, month0Of, monthISO, monthOf, pctf, r2, rangoMeses, todayISO, toggleMes, yearOf } from "@/lib/format";
+import { useMemo, type ReactNode } from "react";
+import { Card, cx, PageBanner, StatStrip, type Stat } from "@/components/ui";
+import { filasPisos } from "@/lib/alquileres";
+import { estadisticasAlquileres } from "@/lib/estadisticas";
+import { contadorInc, incidenciasVisibles } from "@/lib/incidencias";
+import { datef, eur0f, eurf, MESES, MESES_CORTOS, month0Of, monthOf, pctf, r2, todayISO, yearOf } from "@/lib/format";
+import { liquidacionesMes, resumenLiquidaciones } from "@/lib/liquidacion";
 import { pendientes } from "@/lib/pendientes";
-import { contratos, resumenContratos, resumenHabitaciones, statsPropiedad, type StatsPropiedad } from "@/lib/stats";
 import { useData } from "@/lib/store";
-import type { Category, DB, Property } from "@/lib/types";
 
 export default function Panel() {
   const { db } = useData();
-  const [form, setForm] = useState<Category | null>(null);
-  const stats = useMemo(() => new Map(db.properties.map((p) => [p.id, statsPropiedad(p, db)])), [db]);
+  const hoy = todayISO();
+  const mes = monthOf(hoy);
+  const year = yearOf(hoy);
+  const mesLabel = `${MESES[month0Of(mes)]} ${year}`;
 
-  // Al entrar con /#venta desde fuera, el navegador busca el ancla antes de que haya datos.
-  useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (id) document.getElementById(id)?.scrollIntoView();
-  }, []);
+  const d = useMemo(() => {
+    const filas = filasPisos(db);
+    const habTotal = filas.reduce((a, f) => a + f.hab.total, 0);
+    const alquiladas = filas.reduce((a, f) => a + f.hab.alquiladas, 0);
+    const renta = r2(filas.reduce((a, f) => a + f.hab.renta, 0));
+    const avisos = filas.reduce((a, f) => a + f.avisos.length, 0);
+    const libres = filas.reduce((a, f) => a + f.libres, 0);
 
-  function exportar() {
-    const year = yearOf(todayISO());
-    downloadCSV(
-      `propiedades-${todayISO()}`,
-      ["Categoría", "Código", "Nombre", "Dirección", "Ciudad", "Tipo", "Estado", "Precio", "Modelo", "% agencia", "Propietario", `Ingresos ${year}`, "Ocupación"],
-      db.properties.map((p) => {
-        const s = stats.get(p.id)!;
-        const venta = p.category === "venta";
-        return [
-          CATEGORY[p.category].label, p.code, p.name, p.address, p.city, p.type, STATUS[p.status].label, p.price,
-          venta ? null : MODEL[p.business_model],
-          !venta && p.business_model === "gestion" ? p.agency_pct : null,
-          db.contacts.find((c) => c.id === p.owner_id)?.name ?? null,
-          venta ? null : s.ingresos,
-          p.category === "turistico" && s.ocupacion != null ? r2(s.ocupacion) : null,
-        ];
-      }),
-    );
-  }
+    const alquiladasRooms = db.rooms.filter((r) => r.status === "alquilada" && db.properties.some((p) => p.id === r.property_id && p.category === "habitaciones"));
+    const pagadas = alquiladasRooms.filter((r) => r.rent_paid.includes(mes));
+    const cobradoMes = r2(pagadas.reduce((a, r) => a + r.rent, 0));
+    const pendienteMes = r2(alquiladasRooms.filter((r) => !r.rent_paid.includes(mes)).reduce((a, r) => a + r.rent, 0));
+
+    const inc = contadorInc(incidenciasVisibles(db, { piso: "", responsable: "", categoria: "" }, false));
+    const pend = pendientes(db);
+    const rl = resumenLiquidaciones(liquidacionesMes(db, mes));
+    const serie = estadisticasAlquileres(db, year).serie;
+    return { filas, habTotal, alquiladas, renta, avisos, libres, alquiladasRooms, pagadas, cobradoMes, pendienteMes, inc, pend, rl, serie };
+  }, [db, mes, year]);
+
+  const kpis: Stat[] = [
+    { label: "Propiedades", value: db.properties.length, sub: "En cartera" },
+    { label: "Ocupación", value: pctf(d.habTotal ? d.alquiladas / d.habTotal : null), tone: "text-ocupacion", sub: `${d.alquiladas}/${d.habTotal} habitaciones` },
+    { label: "Renta contratada", value: eur0f(d.renta), tone: "text-ingreso", sub: "€ /mes alquilado" },
+    { label: `Resultado ${MESES[month0Of(mes)].toLowerCase()}`, value: eur0f(d.rl.resultado), tone: d.rl.resultado < 0 ? "text-gasto" : "text-beneficio", sub: "Cobrado − pagos − gastos" },
+  ];
+
+  const maxSerie = Math.max(1, ...d.serie.map((s) => Math.max(s.cobrado, s.facturado)));
 
   return (
     <>
-      <PageBanner title="Panel" sub={`${db.properties.length} propiedades en cartera`}>
-        <Button variant="onDark" icon={<FileBarChart size={16} />} onClick={exportar}>Exportar</Button>
-        <Button icon={<Plus size={16} />} onClick={() => setForm("turistico")}>Agregar propiedad</Button>
-      </PageBanner>
+      <PageBanner title="Panel" sub={`Resumen de A&P Real Estate · ${datef(hoy)}`} />
 
-      <div className="flex flex-col gap-10">
-        {CATEGORIES.map((c) => {
-          const order = CATEGORY[c].statuses;
-          const props = db.properties.filter((p) => p.category === c).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
-          return (
-            <Fragment key={c}>
-              <Seccion
-                cat={c}
-                props={props}
-                stats={stats}
-                resumen={resumen(c, props, stats, db)}
-                extra={c === "turistico" && <IngresosPorCanal bookings={registrosDelAnio(db, props)} titulo={`Ingresos ${yearOf(todayISO())} por canal`} />}
-                onAdd={() => setForm(c)}
-              />
-              {/* Los contratos, las tareas de Pedro y los cobros son de las habitaciones: van justo después. */}
-              {c === "habitaciones" && (
-                <>
-                  <SeccionContratos />
-                  <SeccionCobros />
-                </>
-              )}
-            </Fragment>
-          );
-        })}
-        <SeccionPendientes />
+      <StatStrip items={kpis} />
+
+      <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <ResumenCard title="Alquileres" icon={KeyRound} href="/alquileres" cta="Ver pisos">
+          <Dato label="Ocupadas" valor={`${d.alquiladas}/${d.habTotal}`} />
+          <Dato label="Libres" valor={String(d.libres)} tone={d.libres ? "text-[#15803D]" : undefined} />
+          <Dato label="Avisos" valor={String(d.avisos)} tone={d.avisos ? "text-[#b54848]" : undefined} icon={d.avisos ? <AlertTriangle size={13} /> : undefined} />
+        </ResumenCard>
+
+        <ResumenCard title={`Cobros de ${mesLabel.toLowerCase()}`} icon={Wallet} href="/alquileres?t=inquilinos" cta="Marcar pagos">
+          <Dato label="Al corriente" valor={`${d.pagadas.length}/${d.alquiladasRooms.length}`} tone="text-beneficio" />
+          <Dato label="Cobrado" valor={eur0f(d.cobradoMes)} tone="text-ingreso" />
+          <Dato label="Pendiente" valor={eur0f(d.pendienteMes)} tone={d.pendienteMes ? "text-gasto" : undefined} />
+        </ResumenCard>
+
+        <ResumenCard title="Incidencias" icon={Wrench} href="/contabilidad?t=incidencias" cta="Ver tablero">
+          <Dato label="Sin resolver" valor={String(d.inc.sinResolver)} tone={d.inc.sinResolver ? "text-ink" : undefined} />
+          <Dato label="Paradas +5 días" valor={String(d.inc.paradas)} tone={d.inc.paradas ? "text-[#b54848]" : undefined} icon={d.inc.paradas ? <AlertTriangle size={13} /> : undefined} />
+        </ResumenCard>
+
+        <ResumenCard title="Pendientes" icon={Receipt} href="/contabilidad?t=pendientes" cta="Ver y gestionar">
+          <Dato label="Por cobrar" valor={eur0f(d.pend.porCobrar)} tone="text-ingreso" />
+          <Dato label="Por pagar" valor={eur0f(d.pend.porPagar)} tone="text-gasto" />
+          <Dato label="Vencidos" valor={String(d.pend.vencidos)} tone={d.pend.vencidos ? "text-[#b54848]" : undefined} />
+        </ResumenCard>
       </div>
 
-      {form && <PropertyForm open category={form} onClose={() => setForm(null)} />}
+      {/* Gráfico del año: cobrado vs facturado */}
+      <Card
+        className="mt-4"
+        title={<span className="inline-flex items-center gap-2"><BarChart3 size={18} className="text-muted" /> Cobrado frente a facturado · {year}</span>}
+        action={<Link href="/contabilidad?t=estadisticas" className="inline-flex items-center gap-1 text-[13px] font-medium text-blue-brand hover:underline">Estadísticas <ArrowRight size={14} /></Link>}
+      >
+        <div className="flex items-end gap-1.5 sm:gap-3" style={{ height: 150 }}>
+          {d.serie.map((s) => (
+            <div key={s.mes} className="flex flex-1 flex-col items-center gap-1">
+              <div className="flex w-full items-end justify-center gap-0.5" style={{ height: 120 }}>
+                <span title={`Cobrado ${MESES_CORTOS[s.mes]}: ${eurf(s.cobrado)}`} className="w-1/2 max-w-5 rounded-t bg-ingreso/80" style={{ height: `${(s.cobrado / maxSerie) * 100}%` }} />
+                <span title={`Facturado ${MESES_CORTOS[s.mes]}: ${eurf(s.facturado)}`} className="w-1/2 max-w-5 rounded-t bg-blue-brand/40" style={{ height: `${(s.facturado / maxSerie) * 100}%` }} />
+              </div>
+              <span className="text-[10px] text-muted">{MESES_CORTOS[s.mes]}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex gap-4 text-xs text-muted">
+          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-ingreso/80" /> Cobrado</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-blue-brand/40" /> Facturado</span>
+        </div>
+      </Card>
     </>
   );
 }
 
-function Seccion({ cat, props, stats, resumen, extra, onAdd }: { cat: Category; props: Property[]; stats: Map<string, StatsPropiedad>; resumen: Stat[]; extra?: ReactNode; onAdd: () => void }) {
-  const c = CATEGORY[cat];
-  const Icon = c.icon;
+function ResumenCard({ title, icon: Icon, href, cta, children }: { title: string; icon: LucideIcon; href: string; cta: string; children: ReactNode }) {
   return (
-    // scroll-mt: que el título no quede bajo la barra superior al saltar al ancla
-    <section id={cat} className="scroll-mt-20">
-      <SectionHeader
-        icon={<Icon size={20} />}
-        iconCls={c.cls}
-        title={c.label}
-        count={props.length}
-        sub={c.sub}
-        action={<Button variant="secondary" size="sm" icon={<Plus size={14} />} onClick={onAdd}>Agregar</Button>}
-      />
-
-      {props.length === 0 ? (
-        <button
-          type="button"
-          onClick={onAdd}
-          className="flex w-full flex-col items-center gap-2 rounded-[var(--radius-card)] border-2 border-dashed border-line px-4 py-10 text-center text-sm text-muted transition hover:border-blue-brand/40 hover:text-ink-2"
-        >
-          <Icon size={28} strokeWidth={1.5} />
-          <span>Aún no hay propiedades de {c.label.toLowerCase()}.</span>
-          <span className="font-medium text-blue-brand">Agregar la primera</span>
-        </button>
-      ) : (
-        <>
-          <StatStrip items={resumen} />
-          {extra}
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {props.map((p) => <PropertyCard key={p.id} p={p} s={stats.get(p.id)!} />)}
-          </div>
-        </>
-      )}
-    </section>
+    <Link href={href} className="group rounded-[var(--radius-card)] bg-card p-4 shadow-[var(--shadow-card)] transition hover:ring-2 hover:ring-blue-brand/20 md:p-5">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="grid size-9 place-items-center rounded-lg bg-page text-ink-2"><Icon size={18} /></span>
+        <h2 className="flex-1 text-base font-semibold">{title}</h2>
+        <span className="inline-flex items-center gap-1 text-[13px] font-medium text-blue-brand">{cta} <ArrowRight size={14} className="transition group-hover:translate-x-0.5" /></span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">{children}</div>
+    </Link>
   );
 }
 
-function SeccionContratos() {
-  const { db } = useData();
-  const cs = contratos(db);
+function Dato({ label, valor, tone, icon }: { label: string; valor: string; tone?: string; icon?: ReactNode }) {
   return (
-    <section id="contratos" className="scroll-mt-20">
-      <SectionHeader
-        icon={<FileSignature size={20} />}
-        iconCls="bg-[#DCFCE7] text-[#15803D]"
-        title="Contratos"
-        count={cs.length}
-        sub="Uno por cada habitación alquilada o reservada"
-        action={<Link href="/contratos" className="inline-flex h-8 items-center gap-1 rounded-xl px-3 text-[13px] font-medium text-blue-brand hover:bg-blue-brand/10">Ver todos <ArrowRight size={14} /></Link>}
-      />
-      {cs.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] border-2 border-dashed border-line px-4 py-8 text-center text-sm text-muted">Al alquilar o reservar una habitación aparece aquí su contrato.</p>
-      ) : (
-        <>
-          <StatStrip items={statsContratos(resumenContratos(cs))} />
-          <Card className="mt-4 !p-0">
-            <ContractsTable items={cs} limit={6} />
-          </Card>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** Resumen de pendientes (facturas, gastos, impuestos y fianzas) con enlace a la página. */
-function SeccionPendientes() {
-  const { db } = useData();
-  const p = pendientes(db);
-  const stats: Stat[] = [
-    { label: "Por cobrar", value: eur0f(p.porCobrar), tone: "text-ingreso", sub: `${p.facturas.length} ${p.facturas.length === 1 ? "factura" : "facturas"}` },
-    { label: "Por pagar", value: eur0f(p.porPagar), tone: "text-gasto", sub: `${p.gastos.length} gastos · ${p.impuestos.length} impuestos` },
-    { label: "Impuestos", value: eur0f(p.totalImpuestos), tone: p.impuestos.length ? "text-gasto" : undefined, sub: `${p.impuestos.length} pendientes` },
-    { label: "Fianzas", value: eur0f(p.totalFianzas), tone: "text-ocupacion", sub: `${p.fianzas.length} en depósito` },
-  ];
-  return (
-    <section id="pendientes" className="scroll-mt-20">
-      <SectionHeader
-        icon={<Receipt size={20} />}
-        iconCls="bg-[#FEE2E2] text-[#b54848]"
-        title="Pendientes"
-        sub={p.vencidos ? `${p.vencidos} ${p.vencidos === 1 ? "vencido" : "vencidos"} pasados de fecha` : "Facturas, gastos, impuestos y fianzas"}
-        action={<Link href="/pendientes" className="inline-flex h-8 items-center gap-1 rounded-xl px-3 text-[13px] font-medium text-blue-brand hover:bg-blue-brand/10">Ver y gestionar <ArrowRight size={14} /></Link>}
-      />
-      <StatStrip items={stats} />
-    </section>
-  );
-}
-
-/** Cobros de renta por mes: una fila por habitación alquilada, con su toggle de pagado. */
-function SeccionCobros() {
-  const { db, update } = useData();
-  const [mes, setMes] = useState(monthOf(todayISO()));
-  const mesLabel = `${MESES[month0Of(mes)]} ${yearOf(mes)}`;
-  const props = new Map(db.properties.filter((p) => p.category === "habitaciones").map((p) => [p.id, p]));
-  const filas = db.rooms
-    .filter((r) => r.status === "alquilada" && props.has(r.property_id))
-    .map((r) => ({ r, p: props.get(r.property_id)!, pagado: r.rent_paid.includes(mes) }))
-    .sort((a, b) => Number(a.pagado) - Number(b.pagado) || a.p.name.localeCompare(b.p.name, "es") || a.r.name.localeCompare(b.r.name, "es", { numeric: true }));
-
-  const pagadas = filas.filter((f) => f.pagado);
-  const totalRenta = r2(filas.reduce((a, f) => a + f.r.rent, 0));
-  const cobrado = r2(pagadas.reduce((a, f) => a + f.r.rent, 0));
-  const stats: Stat[] = [
-    { label: `Cobros de ${mesLabel}`, value: `${pagadas.length}/${filas.length}`, tone: "text-beneficio", sub: "Habitaciones al corriente" },
-    { label: "Cobrado", value: eur0f(cobrado), tone: "text-ingreso", sub: `De ${eur0f(totalRenta)} de renta` },
-    { label: "Pendiente", value: eur0f(r2(totalRenta - cobrado)), tone: totalRenta - cobrado > 0 ? "text-gasto" : undefined, sub: `${filas.length - pagadas.length} sin cobrar` },
-    { label: "Inquilinos", value: filas.length, sub: "Con habitación alquilada" },
-  ];
-
-  const th = "px-3 py-3 font-medium whitespace-nowrap";
-  const td = "px-3 py-2.5 whitespace-nowrap";
-  return (
-    <section id="cobros" className="scroll-mt-20">
-      <SectionHeader
-        icon={<Wallet size={20} />}
-        iconCls="bg-[#DCFCE7] text-[#15803D]"
-        title="Cobros de renta"
-        count={filas.length}
-        sub={`Marca si cada inquilino ha pagado la renta de ${mesLabel.toLowerCase()}`}
-        action={<MesNav mes={mes} onChange={setMes} />}
-      />
-      {filas.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] border-2 border-dashed border-line px-4 py-8 text-center text-sm text-muted">
-          Cuando una habitación esté alquilada aparece aquí para marcar su pago mensual.
-        </p>
-      ) : (
-        <>
-          <StatStrip items={stats} />
-          <Card className="mt-4 !p-0">
-            <div className="scroll-thin overflow-x-auto">
-              <table className="num w-full min-w-[720px] text-sm">
-                <thead>
-                  <tr className="border-b border-line text-left text-xs text-muted">
-                    <th className={th}>Piso · Habitación</th>
-                    <th className={th}>Inquilino</th>
-                    <th className={th}>Teléfono</th>
-                    <th className={cx(th, "text-right")}>Renta</th>
-                    <th className={cx(th, "text-center")}>{mesLabel}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filas.map(({ r, p, pagado }) => (
-                    <tr key={r.id} className="border-b border-line last:border-0 hover:bg-page/60">
-                      <td className={td}>
-                        <Link href={fichaUrl(p.id, "habitaciones")} className="font-medium hover:text-blue-brand">{p.name}</Link>
-                        <span className="text-ink-2"> · {r.name}</span>
-                      </td>
-                      <td className={cx(td, "max-w-44 truncate")}>{r.tenant_name || "—"}</td>
-                      <td className={td}>
-                        {r.tenant_phone ? (
-                          <a href={`tel:${r.tenant_phone.replace(/\s+/g, "")}`} className="inline-flex items-center gap-1.5 text-ink-2 hover:text-blue-brand">
-                            <Phone size={13} className="text-muted" />{r.tenant_phone}
-                          </a>
-                        ) : <span className="text-muted">—</span>}
-                      </td>
-                      <td className={cx(td, "text-right font-semibold")}>{eur0f(r.rent)}<span className="font-normal text-muted"> /mes</span></td>
-                      <td className={cx(td, "text-center")}>
-                        <button
-                          type="button"
-                          onClick={() => update("rooms", r.id, { rent_paid: toggleMes(r.rent_paid, mes) })}
-                          title={pagado ? `Pagado en ${mesLabel}. Pulsa para desmarcar.` : `Sin pagar. Pulsa cuando cobres ${mesLabel}.`}
-                          className={cx(
-                            "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition hover:brightness-95",
-                            pagado ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#FEF3C7] text-[#B45309]",
-                          )}
-                        >
-                          {pagado ? <><Check size={13} /> Pagado</> : "Sin pagar"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** Navegador de mes « ‹ Diciembre 2026 › » para los cobros de renta. */
-function MesNav({ mes, onChange }: { mes: string; onChange: (m: string) => void }) {
-  const y = yearOf(mes), m = month0Of(mes);
-  const btn = "grid size-8 place-items-center rounded-lg text-ink-2 hover:bg-page hover:text-ink";
-  return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-line bg-card p-0.5 text-sm">
-      <button type="button" className={btn} onClick={() => onChange(m === 0 ? monthISO(y - 1, 11) : monthISO(y, m - 1))} aria-label="Mes anterior">‹</button>
-      <span className="num w-32 text-center font-semibold">{MESES[m]} {y}</span>
-      <button type="button" className={btn} onClick={() => onChange(m === 11 ? monthISO(y + 1, 0) : monthISO(y, m + 1))} aria-label="Mes siguiente">›</button>
+    <div className="rounded-xl bg-page px-3 py-2">
+      <p className="text-[11px] text-muted">{label}</p>
+      <p className={cx("num mt-0.5 inline-flex items-center gap-1 text-lg font-bold", tone ?? "text-ink")}>{icon}{valor}</p>
     </div>
   );
-}
-
-/** Cifras de la cabecera de cada sección (año en curso, hasta hoy). */
-function resumen(cat: Category, props: Property[], stats: Map<string, StatsPropiedad>, db: DB): Stat[] {
-  if (cat === "venta") {
-    const valor = (ps: Property[]) => eur0f(ps.reduce((a, p) => a + (p.price ?? 0), 0));
-    const enVenta = props.filter((p) => p.status === "disponible");
-    const reservadas = props.filter((p) => p.status === "reservado" || p.status === "arras");
-    const vendidas = props.filter((p) => p.status === "vendida");
-    return [
-      { label: "En venta", value: enVenta.length, sub: valor(enVenta) },
-      { label: "Reservadas o en arras", value: reservadas.length, sub: valor(reservadas) },
-      { label: "Vendidas", value: vendidas.length, sub: valor(vendidas) },
-      { label: "Valor en cartera", value: valor(props.filter((p) => p.status !== "vendida")), tone: "text-ingreso", sub: "Sin contar las vendidas" },
-    ];
-  }
-
-  const ids = new Set(props.map((p) => p.id));
-
-  if (cat === "habitaciones") {
-    const h = resumenHabitaciones(db.rooms.filter((r) => ids.has(r.property_id)));
-    const ocup = pctf(h.total ? h.alquiladas / h.total : null);
-    return [
-      { label: "Habitaciones", value: h.total, sub: `En ${props.length} ${props.length === 1 ? "piso" : "pisos"}` },
-      { label: "Alquiladas", value: h.alquiladas, tone: "text-beneficio", sub: h.reservadas ? `${ocup} · ${h.reservadas} ${h.reservadas === 1 ? "reservada" : "reservadas"}` : `${ocup} de ocupación` },
-      { label: "Libres", value: h.libres, tone: h.libres ? "text-[#15803D]" : undefined, sub: h.libres ? `${eur0f(h.porAlquilar)} /mes por alquilar` : "Todo ocupado" },
-      { label: "Renta mensual", value: eur0f(h.renta), tone: "text-ingreso", sub: `De ${eur0f(h.potencial)} con todas alquiladas` },
-    ];
-  }
-
-  const hoy = todayISO();
-  const year = yearOf(hoy);
-  const st = props.map((p) => stats.get(p.id)!);
-  const registros = registrosDelAnio(db, props);
-  const n = contarReservas(registros);
-  const ingresos = r2(st.reduce((a, s) => a + s.ingresos, 0));
-  const margen = r2(st.reduce((a, s) => a + s.margen, 0));
-  // Media de las propiedades con datos de noches; las que no tienen ninguno no cuentan.
-  const conOcupacion = st.filter((s) => s.ocupacion != null);
-  const media = conOcupacion.length ? conOcupacion.reduce((a, s) => a + s.ocupacion!, 0) / conOcupacion.length : null;
-  // Resúmenes y reservas sin facturar cuentan uno a uno.
-  const sinFacturar = registros.filter((b) => !b.invoiced);
-  return [
-    { label: `Ingresos ${year}`, value: eurf(ingresos), tone: "text-ingreso", sub: <>{n.reservas} {n.reservas === 1 ? "reserva" : "reservas"}<AvisoSinDesglose n={n.sinDesglose} /></> },
-    { label: "Margen agencia", value: eurf(margen), tone: margen < 0 ? "text-gasto" : "text-beneficio", sub: "Gestión y subarriendo" },
-    { label: "Ocupación media", value: pctf(media), tone: "text-ocupacion", sub: periodoOcupacion(props, stats, hoy) },
-    { label: "Sin facturar", value: sinFacturar.length, sub: sinFacturar.some((b) => b.kind === "resumen") ? `Reservas y resúmenes de ${year}` : `Reservas de ${year}` },
-  ];
-}
-
-/** «Del 1 ene al 20/10/2026», más los meses que no cuentan por venir de resúmenes sin noches. */
-function periodoOcupacion(props: Property[], stats: Map<string, StatsPropiedad>, hoy: string) {
-  const base = `Del 1 ene al ${datef(hoy)}`;
-  const sin = props.map((p) => ({ p, ex: stats.get(p.id)!.ocupacionExcluye })).filter((x) => x.ex.length);
-  if (!sin.length) return base;
-  const iguales = sin.length === props.length && sin.every((x) => rangoMeses(x.ex) === rangoMeses(sin[0].ex));
-  const linea = iguales ? `Sin ${rangoMeses(sin[0].ex)}: resúmenes sin noches` : `Sin noches: ${sin.map(({ p, ex }) => `${p.name} ${rangoMeses(ex)}`).join(" · ")}`;
-  // Segunda línea; si no cabe, completa al pasar el ratón.
-  return <span title={`${base}. ${linea}. Esos meses no cuentan en la ocupación.`}>{base}<br />{linea}</span>;
-}
-
-/** Reservas y resúmenes del año en curso de unas propiedades. */
-function registrosDelAnio(db: DB, props: Property[]) {
-  const ids = new Set(props.map((p) => p.id));
-  const year = yearOf(todayISO());
-  return db.bookings.filter((b) => ids.has(b.property_id) && yearOf(b.month) === year);
 }

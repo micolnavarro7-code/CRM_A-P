@@ -1,20 +1,13 @@
-import { Calculator, CalendarCheck, FileSignature, KeyRound, LayoutDashboard, Receipt, Settings, TrendingUp, Users, Wrench, type LucideIcon } from "lucide-react";
-import type { Category } from "@/lib/types";
-import { CATEGORIES, CATEGORY } from "../domain";
+import { Building2, Calculator, KeyRound, LayoutDashboard, Settings, type LucideIcon } from "lucide-react";
 
-export type NavItem = { label: string; icon: LucideIcon; href: string; category?: Category };
+export type NavItem = { label: string; icon: LucideIcon; href: string };
 
-// Las categorías son secciones del Panel: enlazan a su ancla (/#turistico…).
+// Pocas secciones; el detalle vive dentro de cada una (por pestañas).
+// Contabilidad agrupa movimientos, pendientes, incidencias, mes y estadísticas.
 export const NAV: NavItem[] = [
   { label: "Panel", icon: LayoutDashboard, href: "/" },
-  ...CATEGORIES.map((c) => ({ label: CATEGORY[c].nav, icon: CATEGORY[c].icon, href: `/#${c}`, category: c })),
+  { label: "Propiedades", icon: Building2, href: "/propiedades" },
   { label: "Alquileres", icon: KeyRound, href: "/alquileres" },
-  { label: "Inquilinos", icon: Users, href: "/inquilinos" },
-  { label: "Contratos", icon: FileSignature, href: "/contratos" },
-  { label: "Incidencias", icon: Wrench, href: "/incidencias" },
-  { label: "Panel del mes", icon: CalendarCheck, href: "/liquidacion" },
-  { label: "Estadísticas", icon: TrendingUp, href: "/estadisticas" },
-  { label: "Pendientes", icon: Receipt, href: "/pendientes" },
   { label: "Contabilidad", icon: Calculator, href: "/contabilidad" },
   { label: "Ajustes", icon: Settings, href: "/ajustes" },
 ];

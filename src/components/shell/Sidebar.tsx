@@ -29,9 +29,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { collapsed, setCollapsed, userEmail } = useUI();
   const { db, mode } = useData();
   const c = collapsed && !onNavigate; // en el cajón móvil nunca va plegada
-  // La ficha de una propiedad cuelga del Panel.
-  const isActive = (href: string) =>
-    href === "/" ? path === "/" || path.startsWith("/propiedades") : path === href || path.startsWith(href + "/");
+  // La ficha de una propiedad cuelga de Propiedades.
+  const isActive = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
   const pendientes = resumenContratos(contratos(db)).pendientes;
 
   return (
@@ -54,8 +53,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <ul className="flex flex-col gap-0.5">
           {NAV.map((item) => {
             const Icon = item.icon;
-            const active = !item.category && isActive(item.href);
-            const n = item.category ? db.properties.filter((p) => p.category === item.category).length : null;
+            const active = isActive(item.href);
             return (
               <li key={item.href} className={cx(item.href === "/ajustes" && "mt-3 border-t border-line pt-3")}>
                 <Link
@@ -70,9 +68,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 >
                   <Icon size={18} className="shrink-0" />
                   {!c && <span className="flex-1 truncate">{item.label}</span>}
-                  {!c && n !== null && <span className="num rounded-full bg-page px-1.5 text-[11px] text-muted">{n}</span>}
-                  {!c && item.href === "/contratos" && pendientes > 0 && (
-                    <span className="num rounded-full bg-[#FEF3C7] px-1.5 text-[11px] font-semibold text-[#B45309]" title="Contratos pendientes">{pendientes}</span>
+                  {!c && item.href === "/alquileres" && pendientes > 0 && (
+                    <span className="num rounded-full bg-[#FEF3C7] px-1.5 text-[11px] font-semibold text-[#B45309]" title="Contratos sin firmar">{pendientes}</span>
                   )}
                 </Link>
               </li>

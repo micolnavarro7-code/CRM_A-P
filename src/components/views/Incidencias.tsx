@@ -14,7 +14,7 @@ import { contadorInc, diasAbierta, estaParada, incidenciasVisibles, parcheEstado
 import { useData } from "@/lib/store";
 import type { Ticket, TicketStatus } from "@/lib/types";
 
-export default function Incidencias() {
+export function Incidencias() {
   const { db, update } = useData();
   const [filtro, setFiltro] = useState<FiltroInc>({ piso: "", responsable: "", categoria: "" });
   const [verHistorico, setVerHistorico] = useState(false);

@@ -117,7 +117,7 @@ export function ContractsTable({ items, limit }: { items: Contrato[]; limit?: nu
             {filas.length < items.length ? (
               <tr className="bg-page/70">
                 <td className={td} colSpan={8}>
-                  <Link href="/contratos" className="font-medium text-blue-brand hover:underline">
+                  <Link href="/alquileres?t=contratos" className="font-medium text-blue-brand hover:underline">
                     Ver los {items.length} contratos
                   </Link>
                   <span className="text-muted"> · se muestran primero los pendientes y los que vencen antes</span>

@@ -14,7 +14,7 @@ import { datef, eur0f, eurf, MESES, month0Of, monthISO, yearOf } from "@/lib/for
 import { liquidacionesMes, mesActual, resumenLiquidaciones, vacacionalMes, type Liquidacion } from "@/lib/liquidacion";
 import { useData } from "@/lib/store";
 
-export default function PanelDelMes() {
+export function Mes() {
   const { db } = useData();
   const [mes, setMes] = useState(mesActual);
   const liqs = useMemo(() => liquidacionesMes(db, mes), [db, mes]);
