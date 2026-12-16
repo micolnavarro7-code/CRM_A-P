@@ -2,20 +2,20 @@
 
 // Panel (portada): las propiedades agrupadas en sus tres líneas de negocio.
 
-import { ArrowRight, BellRing, Check, FileBarChart, FileSignature, Phone, Plus, Receipt, Wallet } from "lucide-react";
+import { ArrowRight, Check, FileBarChart, FileSignature, Phone, Plus, Receipt, Wallet } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { IngresosPorCanal } from "@/components/bookings/IngresosPorCanal";
 import { AvisoSinDesglose, CATEGORIES, CATEGORY, fichaUrl, MODEL, STATUS } from "@/components/domain";
 import { PropertyCard } from "@/components/properties/PropertyCard";
 import { PropertyForm } from "@/components/properties/PropertyForm";
-import { ContractsTable, statsContratos, Vence } from "@/components/rooms/Contracts";
+import { ContractsTable, statsContratos } from "@/components/rooms/Contracts";
 import { Button, Card, cx, PageBanner, SectionHeader, StatStrip, type Stat } from "@/components/ui";
 import { contarReservas } from "@/lib/calc";
 import { downloadCSV } from "@/lib/export";
-import { datef, eur0f, eurf, MESES, month0Of, monthOf, pctf, r2, rangoMeses, todayISO, toggleMes, yearOf } from "@/lib/format";
+import { datef, eur0f, eurf, MESES, month0Of, monthISO, monthOf, pctf, r2, rangoMeses, todayISO, toggleMes, yearOf } from "@/lib/format";
 import { pendientes } from "@/lib/pendientes";
-import { contratos, resumenContratos, resumenHabitaciones, statsPropiedad, TAREA_RENOVACION_DIAS, tareasRenovacion, type StatsPropiedad } from "@/lib/stats";
+import { contratos, resumenContratos, resumenHabitaciones, statsPropiedad, type StatsPropiedad } from "@/lib/stats";
 import { useData } from "@/lib/store";
 import type { Category, DB, Property } from "@/lib/types";
 
@@ -75,7 +75,6 @@ export default function Panel() {
               {c === "habitaciones" && (
                 <>
                   <SeccionContratos />
-                  <SeccionTareasPedro />
                   <SeccionCobros />
                 </>
               )}
@@ -179,82 +178,10 @@ function SeccionPendientes() {
   );
 }
 
-/** Tareas de Pedro: avisar la renovación de los contratos que vencen en 30 días o menos. */
-function SeccionTareasPedro() {
-  const { db, update } = useData();
-  const tareas = tareasRenovacion(db);
-
-  const th = "px-3 py-3 font-medium whitespace-nowrap";
-  const td = "px-3 py-2.5 whitespace-nowrap";
-  return (
-    <section id="tareas-pedro" className="scroll-mt-20">
-      <SectionHeader
-        icon={<BellRing size={20} />}
-        iconCls="bg-[#FEF3C7] text-[#B45309]"
-        title="Tareas de Pedro"
-        count={tareas.length}
-        sub={`Avisar de la renovación ${TAREA_RENOVACION_DIAS} días antes de que venza cada contrato`}
-      />
-      {tareas.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] border-2 border-dashed border-line px-4 py-8 text-center text-sm text-muted">
-          Pedro está al día: ningún contrato vence en los próximos {TAREA_RENOVACION_DIAS} días.
-        </p>
-      ) : (
-        <Card className="!p-0">
-          <div className="scroll-thin overflow-x-auto">
-            <table className="num w-full min-w-[760px] text-sm">
-              <thead>
-                <tr className="border-b border-line text-left text-xs text-muted">
-                  <th className={th}>Piso · Habitación</th>
-                  <th className={th}>Inquilino</th>
-                  <th className={th}>Teléfono</th>
-                  <th className={th}>Fin de contrato</th>
-                  <th className={th}>Vence</th>
-                  <th className={cx(th, "text-right")}>Tarea</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tareas.map(({ room: r, property: p, dias }) => (
-                  <tr key={r.id} className="border-b border-line last:border-0 hover:bg-page/60">
-                    <td className={td}>
-                      <Link href={fichaUrl(p.id, "habitaciones")} className="font-medium hover:text-blue-brand">{p.name}</Link>
-                      <span className="text-ink-2"> · {r.name}</span>
-                    </td>
-                    <td className={cx(td, "max-w-44 truncate")}>{r.tenant_name || "—"}</td>
-                    <td className={td}>
-                      {r.tenant_phone ? (
-                        <a href={`tel:${r.tenant_phone.replace(/\s+/g, "")}`} className="inline-flex items-center gap-1.5 text-ink-2 hover:text-blue-brand">
-                          <Phone size={13} className="text-muted" />{r.tenant_phone}
-                        </a>
-                      ) : <span className="text-muted">—</span>}
-                    </td>
-                    <td className={td}>{datef(r.end_date)}</td>
-                    <td className={td}><Vence dias={dias} /></td>
-                    <td className={cx(td, "text-right")}>
-                      <button
-                        type="button"
-                        onClick={() => update("rooms", r.id, { renewal_done_for: r.end_date })}
-                        title="Marcar que Pedro ya ha avisado de esta renovación. Si cambia el fin de contrato, la tarea volverá a aparecer."
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-3 py-1 text-xs font-medium text-[#1D4ED8] transition hover:brightness-95"
-                      >
-                        <Check size={13} /> Marcar avisado
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-    </section>
-  );
-}
-
-/** Cobros de renta del mes en curso: una fila por habitación alquilada, con su toggle de pagado. */
+/** Cobros de renta por mes: una fila por habitación alquilada, con su toggle de pagado. */
 function SeccionCobros() {
   const { db, update } = useData();
-  const mes = monthOf(todayISO());
+  const [mes, setMes] = useState(monthOf(todayISO()));
   const mesLabel = `${MESES[month0Of(mes)]} ${yearOf(mes)}`;
   const props = new Map(db.properties.filter((p) => p.category === "habitaciones").map((p) => [p.id, p]));
   const filas = db.rooms
@@ -282,6 +209,7 @@ function SeccionCobros() {
         title="Cobros de renta"
         count={filas.length}
         sub={`Marca si cada inquilino ha pagado la renta de ${mesLabel.toLowerCase()}`}
+        action={<MesNav mes={mes} onChange={setMes} />}
       />
       {filas.length === 0 ? (
         <p className="rounded-[var(--radius-card)] border-2 border-dashed border-line px-4 py-8 text-center text-sm text-muted">
@@ -340,6 +268,19 @@ function SeccionCobros() {
         </>
       )}
     </section>
+  );
+}
+
+/** Navegador de mes « ‹ Diciembre 2026 › » para los cobros de renta. */
+function MesNav({ mes, onChange }: { mes: string; onChange: (m: string) => void }) {
+  const y = yearOf(mes), m = month0Of(mes);
+  const btn = "grid size-8 place-items-center rounded-lg text-ink-2 hover:bg-page hover:text-ink";
+  return (
+    <div className="inline-flex items-center gap-1 rounded-xl border border-line bg-card p-0.5 text-sm">
+      <button type="button" className={btn} onClick={() => onChange(m === 0 ? monthISO(y - 1, 11) : monthISO(y, m - 1))} aria-label="Mes anterior">‹</button>
+      <span className="num w-32 text-center font-semibold">{MESES[m]} {y}</span>
+      <button type="button" className={btn} onClick={() => onChange(m === 11 ? monthISO(y + 1, 0) : monthISO(y, m + 1))} aria-label="Mes siguiente">›</button>
+    </div>
   );
 }
 

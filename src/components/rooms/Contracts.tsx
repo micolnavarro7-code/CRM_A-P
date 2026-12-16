@@ -21,7 +21,8 @@ export function ContractToggle({ room, short, className }: { room: Room; short?:
       type="button"
       onClick={(e) => {
         e.preventDefault();
-        update("rooms", room.id, { contract_done: !done });
+        // Mantiene el estado detallado del contrato en línea con el booleano hecho/pendiente.
+        update("rooms", room.id, { contract_done: !done, contract_status: !done ? "firmado" : "sin_firmar" });
       }}
       title={done ? "Contrato hecho. Pulsa para marcarlo como pendiente." : "Contrato pendiente. Pulsa cuando esté hecho."}
       className={cx(

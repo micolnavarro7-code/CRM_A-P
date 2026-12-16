@@ -1,7 +1,7 @@
 import { CalendarRange, DoorOpen, Luggage, Tag, type LucideIcon } from "lucide-react";
 import { CANALES } from "@/lib/calc";
 import { eurf } from "@/lib/format";
-import type { BookingKind, BusinessModel, Category, Channel, DesgloseCanal, Property, PropertyStatus, RoomStatus } from "@/lib/types";
+import type { BookingKind, BusinessModel, Category, Channel, ContractStatus, DesgloseCanal, Property, PropertyStatus, RoomStatus, TicketCategory, TicketOrigin, TicketStatus } from "@/lib/types";
 import { Badge } from "./ui";
 
 export const STATUS: Record<PropertyStatus, { label: string; cls: string }> = {
@@ -62,6 +62,25 @@ export function RoomBadge({ status, className }: { status: RoomStatus; className
   return <Badge className={`${s.cls} ${className ?? ""}`}>{s.label}</Badge>;
 }
 
+// Estado del contrato. Verde = firmado; ámbar = falta algo; gris = no aplica.
+export const CONTRACT_STATUSES: ContractStatus[] = ["sin_firmar", "en_revision", "firmado", "adenda", "no_tiene"];
+
+export const CONTRACT_STATUS: Record<ContractStatus, { label: string; cls: string }> = {
+  sin_firmar: { label: "Sin firmar", cls: "bg-[#FEF3C7] text-[#B45309]" },
+  en_revision: { label: "En revisión", cls: "bg-[#FEF9C3] text-[#A16207]" },
+  firmado: { label: "Firmado", cls: "bg-[#DCFCE7] text-[#15803D]" },
+  adenda: { label: "Adenda", cls: "bg-[#DBEAFE] text-[#1D4ED8]" },
+  no_tiene: { label: "No tiene", cls: "bg-[#E5E7EB] text-[#374151]" },
+};
+
+/** ¿El contrato cuenta como «hecho»? (firmado o con adenda). Deriva contract_done. */
+export const contratoHecho = (status: ContractStatus) => status === "firmado" || status === "adenda";
+
+export function ContractStatusBadge({ status, className }: { status: ContractStatus; className?: string }) {
+  const s = CONTRACT_STATUS[status];
+  return <Badge className={`${s.cls} ${className ?? ""}`}>{s.label}</Badge>;
+}
+
 export const CHANNEL: Record<Channel, { label: string; cls: string; color: string }> = {
   booking: { label: "Booking", cls: "bg-[#1D4ED8] text-white", color: "#1D4ED8" },
   airbnb: { label: "Airbnb", cls: "bg-[#BAE6FD] text-[#075985]", color: "#38BDF8" },
@@ -97,6 +116,33 @@ export function ResumenBadge() {
     </Badge>
   );
 }
+
+// ---------------------------------------------------------------------
+// Incidencias de mantenimiento
+// ---------------------------------------------------------------------
+export const TICKET_STATUSES: TicketStatus[] = ["abierta", "comunicada", "en_curso", "resuelta"];
+
+export const TICKET_STATUS: Record<TicketStatus, { label: string; columna: string; cls: string; color: string; progreso: number }> = {
+  abierta: { label: "Abierta", columna: "Abiertas", cls: "bg-[#FEE2E2] text-[#b54848]", color: "#b54848", progreso: 0.1 },
+  comunicada: { label: "Comunicada", columna: "Comunicadas", cls: "bg-[#FEF3C7] text-[#B45309]", color: "#F59E0B", progreso: 0.4 },
+  en_curso: { label: "En progreso", columna: "En progreso", cls: "bg-[#DBEAFE] text-[#1D4ED8]", color: "#3B82F6", progreso: 0.7 },
+  resuelta: { label: "Resuelta", columna: "Resueltas", cls: "bg-[#DCFCE7] text-[#15803D]", color: "#15803D", progreso: 1 },
+};
+
+export const TICKET_CATEGORIES: TicketCategory[] = ["fontaneria", "electricidad", "puertas_ventanas", "electrodomesticos", "otros"];
+
+export const TICKET_CATEGORY: Record<TicketCategory, { label: string; cls: string }> = {
+  fontaneria: { label: "Fontanería", cls: "bg-[#DBEAFE] text-[#1D4ED8]" },
+  electricidad: { label: "Electricidad", cls: "bg-[#FEF3C7] text-[#B45309]" },
+  puertas_ventanas: { label: "Puertas y ventanas", cls: "bg-[#EDE9FE] text-[#6D28D9]" },
+  electrodomesticos: { label: "Electrodomésticos", cls: "bg-[#CCFBF1] text-[#0F766E]" },
+  otros: { label: "Otros", cls: "bg-[#E5E7EB] text-[#374151]" },
+};
+
+export const TICKET_ORIGIN: Record<TicketOrigin, { label: string; cls: string }> = {
+  interno: { label: "Interno", cls: "bg-[#E5E7EB] text-[#374151]" },
+  enlace_publico: { label: "Enlace público", cls: "bg-[#FCE7F3] text-[#BE185D]" },
+};
 
 export const MODEL: Record<BusinessModel, string> = {
   gestion: "Gestión con reparto",

@@ -41,6 +41,10 @@ export type Property = {
   agency_pct: number;
   cleaning_by_owner: boolean;
   default_cleaning: number;
+  // Costes fijos mensuales del piso (se usan en la liquidación, Fase 3).
+  ibi: number | null;
+  comunidad: number | null;
+  seguro: number | null;
   photo_url: string | null;
   tags: Tag[];
   // Meses (día 1) en los que el propietario ya nos ha pagado la comisión de gestión.
@@ -51,6 +55,10 @@ export type Property = {
 
 /** Habitación de un piso de la categoría «habitaciones». */
 export type RoomStatus = "alquilada" | "reservada" | "libre";
+/** Estado del contrato. `contract_done` (hecho/pendiente) deriva de aquí: firmado o adenda ⇒ hecho. */
+export type ContractStatus = "sin_firmar" | "en_revision" | "firmado" | "adenda" | "no_tiene";
+/** Co-titular de un contrato (segundo firmante). */
+export type CoTenant = { name: string; phone?: string | null; document?: string | null };
 export type Room = {
   id: ID;
   property_id: ID;
@@ -61,12 +69,21 @@ export type Room = {
   private_bath: boolean;
   tenant_name: string | null;
   tenant_phone: string | null;
+  tenant_email: string | null;
+  tenant_document: string | null;
+  co_tenants: CoTenant[];
   // Contrato del inquilino actual: renta, inicio y fin son los de la habitación.
   contract_done: boolean;
+  contract_status: ContractStatus;
   start_date: string | null;
   end_date: string | null; // fin de contrato
+  // Actualización de renta por IPC: si el contrato la contempla y la fecha de la próxima revisión.
+  ipc_update: boolean;
+  ipc_date: string | null;
   // Meses (día 1) en los que el inquilino ya ha pagado la renta.
   rent_paid: string[];
+  // Meses (día 1) ya facturados al inquilino (en paralelo a rent_paid).
+  rent_invoiced: string[];
   // Fin de contrato para el que Pedro ya ha gestionado el aviso de renovación.
   // Si coincide con end_date, la tarea está hecha; al cambiar end_date, reaparece.
   renewal_done_for: string | null;
@@ -198,15 +215,22 @@ export type Remittance = {
   status: "pendiente" | "enviada" | "liquidada";
 };
 
-export type TicketStatus = "abierta" | "en_curso" | "resuelta";
+export type TicketStatus = "abierta" | "comunicada" | "en_curso" | "resuelta";
+export type TicketCategory = "fontaneria" | "electricidad" | "puertas_ventanas" | "electrodomesticos" | "otros";
+export type TicketOrigin = "interno" | "enlace_publico";
 export type Ticket = {
   id: ID;
   property_id: ID;
+  room_id: ID | null;
   provider_id: ID | null;
   title: string;
   description: string | null;
+  category: TicketCategory;
   status: TicketStatus;
   priority: "baja" | "media" | "alta";
+  assignee: string | null;
+  origin: TicketOrigin;
+  photos: string[]; // data URLs
   cost: number | null;
   opened_at: string;
   closed_at: string | null;

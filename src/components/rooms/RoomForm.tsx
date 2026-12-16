@@ -4,9 +4,9 @@ import { useState } from "react";
 import { eurf, toggleMes, todayISO, uid, yearOf } from "@/lib/format";
 import { useData } from "@/lib/store";
 import type { Room, RoomStatus } from "@/lib/types";
-import { ROOM_STATUS, ROOM_STATUSES } from "../domain";
+import { CONTRACT_STATUS, CONTRACT_STATUSES, contratoHecho, ROOM_STATUS, ROOM_STATUSES } from "../domain";
 import { MonthlyToggles } from "../payments/MonthlyToggles";
-import { Button, Checkbox, cx, Field, Input, Modal, YearNav } from "../ui";
+import { Button, Checkbox, cx, Field, Input, Modal, Select, YearNav } from "../ui";
 
 const numOrNull = (v: string) => (v === "" ? null : Number(v));
 
@@ -19,7 +19,9 @@ export function RoomForm({ propertyId, initial, status, defaultName, onClose }: 
   const [r, setR] = useState<Room>(() => ({
     ...(initial ?? {
       id: uid(), property_id: propertyId, name: defaultName ?? "", status: "libre", rent: 0, size_m2: null,
-      private_bath: false, tenant_name: null, tenant_phone: null, contract_done: false, start_date: null, end_date: null, rent_paid: [], renewal_done_for: null, notes: null,
+      private_bath: false, tenant_name: null, tenant_phone: null, tenant_email: null, tenant_document: null, co_tenants: [],
+      contract_done: false, contract_status: "sin_firmar", start_date: null, end_date: null, ipc_update: false, ipc_date: null,
+      rent_paid: [], rent_invoiced: [], renewal_done_for: null, notes: null,
     }),
     ...(status ? { status } : {}),
   }));
@@ -37,9 +39,26 @@ export function RoomForm({ propertyId, initial, status, defaultName, onClose }: 
     setErr(null);
     try {
       // Al dejarla libre se borran los datos del inquilino, su contrato y sus pagos.
+      const coNombre = r.co_tenants?.[0]?.name?.trim();
       const row: Room = ocupada
-        ? { ...r, name: r.name.trim(), tenant_name: r.tenant_name?.trim() || null, tenant_phone: r.tenant_phone?.trim() || null, notes: r.notes?.trim() || null }
-        : { ...r, name: r.name.trim(), tenant_name: null, tenant_phone: null, contract_done: false, start_date: null, end_date: null, rent_paid: [], renewal_done_for: null, notes: r.notes?.trim() || null };
+        ? {
+            ...r,
+            name: r.name.trim(),
+            tenant_name: r.tenant_name?.trim() || null,
+            tenant_phone: r.tenant_phone?.trim() || null,
+            tenant_email: r.tenant_email?.trim() || null,
+            tenant_document: r.tenant_document?.trim() || null,
+            co_tenants: coNombre ? [{ name: coNombre, phone: r.co_tenants[0].phone?.trim() || null }] : [],
+            // contract_done (hecho/pendiente) deriva siempre del estado del contrato.
+            contract_done: contratoHecho(r.contract_status),
+            ipc_date: r.ipc_update ? r.ipc_date : null,
+            notes: r.notes?.trim() || null,
+          }
+        : {
+            ...r, name: r.name.trim(), tenant_name: null, tenant_phone: null, tenant_email: null, tenant_document: null, co_tenants: [],
+            contract_done: false, contract_status: "sin_firmar", start_date: null, end_date: null, ipc_update: false, ipc_date: null,
+            rent_paid: [], rent_invoiced: [], renewal_done_for: null, notes: r.notes?.trim() || null,
+          };
       if (initial) await update("rooms", r.id, row);
       else await insert("rooms", row);
       onClose();
@@ -95,18 +114,34 @@ export function RoomForm({ propertyId, initial, status, defaultName, onClose }: 
 
         {ocupada && (
           <div className="grid gap-4 rounded-2xl border border-line bg-page/50 p-4 sm:col-span-2 sm:grid-cols-2">
-            <p className="text-sm font-semibold sm:col-span-2">Inquilino y contrato</p>
+            <p className="text-sm font-semibold sm:col-span-2">Inquilino</p>
             <Field label={r.status === "alquilada" ? "Inquilino *" : "Inquilino"}>
               <Input value={r.tenant_name ?? ""} onChange={(e) => set("tenant_name", e.target.value)} />
             </Field>
             <Field label="Teléfono">
               <Input type="tel" value={r.tenant_phone ?? ""} onChange={(e) => set("tenant_phone", e.target.value)} placeholder="Ej. 612 345 678" />
             </Field>
+            <Field label="Email"><Input type="email" value={r.tenant_email ?? ""} onChange={(e) => set("tenant_email", e.target.value)} placeholder="inquilino@correo.com" /></Field>
+            <Field label="Documento (DNI/NIE)"><Input value={r.tenant_document ?? ""} onChange={(e) => set("tenant_document", e.target.value)} /></Field>
+            <Field label="Co-titular (opcional)"><Input value={r.co_tenants?.[0]?.name ?? ""} onChange={(e) => set("co_tenants", e.target.value ? [{ name: e.target.value, phone: r.co_tenants?.[0]?.phone ?? null }] : [])} placeholder="Segundo firmante" /></Field>
+            <Field label="Teléfono co-titular"><Input type="tel" value={r.co_tenants?.[0]?.phone ?? ""} onChange={(e) => set("co_tenants", r.co_tenants?.[0]?.name ? [{ name: r.co_tenants[0].name, phone: e.target.value || null }] : [])} /></Field>
+
+            <p className="mt-1 text-sm font-semibold sm:col-span-2">Contrato</p>
+            <Field label="Estado del contrato">
+              <Select value={r.contract_status} onChange={(e) => set("contract_status", e.target.value as Room["contract_status"])}>
+                {CONTRACT_STATUSES.map((s) => <option key={s} value={s}>{CONTRACT_STATUS[s].label}</option>)}
+              </Select>
+            </Field>
+            <Field label="" className="justify-end">
+              <p className="text-xs text-muted">La renta del contrato es la de la habitación ({r.rent ? `${eurf(r.rent)} /mes` : "sin indicar"}).</p>
+            </Field>
             <Field label="Inicio del contrato"><Input type="date" value={r.start_date ?? ""} onChange={(e) => set("start_date", e.target.value || null)} /></Field>
             <Field label="Fin del contrato"><Input type="date" value={r.end_date ?? ""} onChange={(e) => set("end_date", e.target.value || null)} /></Field>
-            <div className="sm:col-span-2">
-              <Checkbox label="Contrato hecho" checked={r.contract_done} onChange={(v) => set("contract_done", v)} />
-              <p className="mt-1 text-xs text-muted">La renta del contrato es la de la habitación ({r.rent ? `${eurf(r.rent)} /mes` : "sin indicar"}).</p>
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <Checkbox label="El contrato se actualiza por IPC" checked={r.ipc_update} onChange={(v) => set("ipc_update", v)} />
+              {r.ipc_update && (
+                <Field label="Próxima revisión de IPC" className="sm:max-w-xs"><Input type="date" value={r.ipc_date ?? ""} onChange={(e) => set("ipc_date", e.target.value || null)} /></Field>
+              )}
             </div>
 
             <div className="sm:col-span-2">
@@ -118,6 +153,13 @@ export function RoomForm({ propertyId, initial, status, defaultName, onClose }: 
                 <YearNav year={year} onChange={setYear} />
               </div>
               <MonthlyToggles year={year} marked={r.rent_paid} onToggle={(m) => set("rent_paid", toggleMes(r.rent_paid, m))} />
+            </div>
+            <div className="sm:col-span-2">
+              <span className="mb-2 block text-[13px] font-medium text-ink-2">
+                Facturación · marca los meses facturados
+                <span className="text-muted"> ({r.rent_invoiced.filter((m) => yearOf(m) === year).length}/12)</span>
+              </span>
+              <MonthlyToggles year={year} marked={r.rent_invoiced} onToggle={(m) => set("rent_invoiced", toggleMes(r.rent_invoiced, m))} />
             </div>
           </div>
         )}

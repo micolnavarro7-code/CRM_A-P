@@ -13,7 +13,11 @@ import { SearchInput, SearchResults } from "./Search";
 import { Topbar } from "./Topbar";
 import { UIProvider, useUI } from "./ui-context";
 
+// Rutas públicas (sin login): el enlace que se manda a los inquilinos.
+const PUBLICAS = ["/aviso"];
+
 export function AppShell({ children }: { children: ReactNode }) {
+  const path = usePathname();
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(!!supabase);
 
@@ -27,6 +31,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // El formulario público se sirve sin shell ni login (usa su propio cliente anónimo).
+  if (PUBLICAS.some((p) => path === p || path.startsWith(`${p}/`))) return <main className="min-h-screen bg-page">{children}</main>;
   if (checking) return <Loading />;
   if (supabase && !session) return <Login />;
 

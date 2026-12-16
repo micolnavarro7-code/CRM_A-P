@@ -78,14 +78,19 @@ export function parseRooms(rows: Pick[], db: DB): (Room | string)[] {
 
     usadas.set(clave, `fila ${i + 2}`);
     // Libre: sin inquilino ni contrato, como al dejarla libre desde la ficha.
+    const contrato = ocupada && hecho(pick("contrato"));
     return {
       id: uid(), property_id: piso.id, name, status,
       rent: parseNum(pick("renta")) ?? 0, size_m2: parseNum(pick("m2")), private_bath: parseBool(pick("bano")),
       tenant_name: ocupada ? tenant ?? null : null,
       tenant_phone: ocupada ? pick("telefono") ?? null : null,
-      contract_done: ocupada && hecho(pick("contrato")),
+      tenant_email: ocupada ? pick("email") ?? null : null,
+      tenant_document: ocupada ? pick("documento") ?? null : null,
+      co_tenants: [],
+      contract_done: contrato, contract_status: contrato ? "firmado" : "sin_firmar",
       start_date: ocupada ? start : null, end_date: ocupada ? end : null,
-      rent_paid: [], renewal_done_for: null,
+      ipc_update: false, ipc_date: null,
+      rent_paid: [], rent_invoiced: [], renewal_done_for: null,
       notes: pick("notas") ?? null,
     };
   });
