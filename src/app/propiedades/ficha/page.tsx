@@ -8,6 +8,8 @@ import { BookingForm } from "@/components/bookings/BookingForm";
 import { BookingsTable } from "@/components/bookings/BookingsTable";
 import { CSV_COLUMNS, filaCsv } from "@/components/bookings/CsvImport";
 import { AvisoSinDesglose, CATEGORY, cobramosComision, MODEL, STATUS, StatusBadge } from "@/components/domain";
+import { GenerarHojaButton } from "@/components/hojas/GenerarHojaButton";
+import { HojasDeInmueble } from "@/components/hojas/HojasHistorial";
 import { MonthlyToggles } from "@/components/payments/MonthlyToggles";
 import { eurM2 } from "@/components/properties/PropertyCard";
 import { MonthlyCostsEditor } from "@/components/properties/MonthlyCostsEditor";
@@ -23,9 +25,9 @@ import { AVISO_DIAS, diasFinContrato, habitacionesDe, resumenHabitaciones } from
 import { useData } from "@/lib/store";
 import type { Property } from "@/lib/types";
 
-type Tab = "habitaciones" | "resumen" | "reservas" | "gastos" | "comision" | "datos";
+type Tab = "habitaciones" | "resumen" | "reservas" | "gastos" | "comision" | "hojas" | "datos";
 
-const TABS: Tab[] = ["habitaciones", "resumen", "reservas", "gastos", "comision", "datos"];
+const TABS: Tab[] = ["habitaciones", "resumen", "reservas", "gastos", "comision", "hojas", "datos"];
 
 // La ficha va por query (?id=…&tab=…) para que la web se pueda exportar como estática.
 export default function FichaPage() {
@@ -99,7 +101,9 @@ function FichaVenta({ p, ownerName, onEdit }: { p: Property; ownerName?: string;
   const m2 = eurM2(p);
   return (
     <>
-      <Banner p={p} ownerName={ownerName} onEdit={onEdit} />
+      <Banner p={p} ownerName={ownerName} onEdit={onEdit}>
+        <GenerarHojaButton inmuebleId={p.id} variant="onDark" />
+      </Banner>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <StatusBadge status={p.status} />
         <TagEditor property={p} />
@@ -111,6 +115,9 @@ function FichaVenta({ p, ownerName, onEdit }: { p: Property; ownerName?: string;
       </div>
       <Card className="mt-5" title="Datos">
         <Datos p={p} ownerName={ownerName} />
+      </Card>
+      <Card className="mt-4" title="Hojas de visita">
+        <HojasDeInmueble propertyId={p.id} />
       </Card>
     </>
   );
@@ -140,6 +147,7 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
     { value: "reservas", label: `Reservas (${reservas.length})` },
     ...(p.business_model === "subarriendo" ? [{ value: "gastos" as Tab, label: "Gastos fijos" }] : []),
     ...(cobramosComision(p) ? [{ value: "comision" as Tab, label: "Comisión" }] : []),
+    { value: "hojas", label: "Hojas de visita" },
     { value: "datos", label: "Datos" },
   ];
   // Una pestaña pedida por URL que esta propiedad no tiene → la primera.
@@ -156,6 +164,7 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
   return (
     <>
       <Banner p={p} ownerName={ownerName} onEdit={onEdit}>
+        <GenerarHojaButton inmuebleId={p.id} variant="onDark" />
         <Button icon={<CalendarPlus size={16} />} onClick={() => setNueva(true)}>Nueva reserva</Button>
       </Banner>
 
@@ -215,6 +224,7 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
           </>
         )}
         {tab === "comision" && <Comision p={p} year={year} />}
+        {tab === "hojas" && <HojasDeInmueble propertyId={p.id} />}
         {tab === "datos" && <Datos p={p} ownerName={ownerName} />}
       </Card>
 

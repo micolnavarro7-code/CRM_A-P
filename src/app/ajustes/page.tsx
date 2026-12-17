@@ -3,6 +3,7 @@
 import { CloudUpload, Database, HardDrive, MonitorUp, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Button, Card, PageBanner } from "@/components/ui";
+import { PlantillaEditor } from "@/components/hojas/PlantillaEditor";
 import { readLocal, useData } from "@/lib/store";
 
 export default function Ajustes() {
@@ -99,6 +100,10 @@ export default function Ajustes() {
         )}
       </div>
       {msg && <p className={`mt-4 text-sm ${msg.startsWith("Error") ? "text-[#b54848]" : "text-ingreso"}`}>{msg}</p>}
+
+      <div className="mt-4">
+        <PlantillaEditor />
+      </div>
     </>
   );
 }

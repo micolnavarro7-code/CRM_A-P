@@ -1,7 +1,7 @@
 import { CalendarRange, DoorOpen, Luggage, Tag, type LucideIcon } from "lucide-react";
 import { CANALES } from "@/lib/calc";
 import { eurf } from "@/lib/format";
-import type { BookingKind, BusinessModel, Category, Channel, ContractStatus, DesgloseCanal, Property, PropertyStatus, RoomStatus, TicketCategory, TicketOrigin, TicketStatus } from "@/lib/types";
+import type { BookingKind, BusinessModel, Category, Channel, CitaEstado, ContractStatus, DesgloseCanal, HojaEstado, HojaTipoOperacion, Property, PropertyStatus, RoomStatus, TicketCategory, TicketOrigin, TicketStatus } from "@/lib/types";
 import { Badge } from "./ui";
 
 export const STATUS: Record<PropertyStatus, { label: string; cls: string }> = {
@@ -156,6 +156,55 @@ export const TAG_COLORS = ["#0EA5E9", "#16A34A", "#F59E0B", "#8B5CF6", "#EC4899"
 
 /** URL de la ficha de una propiedad (con query en vez de ruta dinámica, para poder exportar la web estática). */
 export const fichaUrl = (id: string, tab?: string) => `/propiedades/ficha?id=${id}${tab ? `&tab=${tab}` : ""}`;
+/** URL de la ficha de un contacto (misma estrategia de query para la web estática). */
+export const contactoUrl = (id: string, tab?: string) => `/contactos/ficha?id=${id}${tab ? `&tab=${tab}` : ""}`;
+/** URL del detalle de una hoja de visita. */
+export const hojaUrl = (id: string) => `/hojas/ficha?id=${id}`;
+
+// ---------------------------------------------------------------------
+// Hojas de visita
+// ---------------------------------------------------------------------
+export const HOJA_ESTADOS: HojaEstado[] = ["borrador", "pendiente_firma", "firmada", "anulada"];
+
+export const HOJA_ESTADO: Record<HojaEstado, { label: string; cls: string }> = {
+  borrador: { label: "Borrador", cls: "bg-[#E5E7EB] text-[#374151]" },
+  pendiente_firma: { label: "Pendiente de firma", cls: "bg-[#FEF3C7] text-[#B45309]" },
+  firmada: { label: "Firmada", cls: "bg-[#DCFCE7] text-[#15803D]" },
+  anulada: { label: "Anulada", cls: "bg-[#FEE2E2] text-[#b54848]" },
+};
+
+export function HojaEstadoBadge({ estado, className }: { estado: HojaEstado; className?: string }) {
+  const s = HOJA_ESTADO[estado];
+  return <Badge className={`${s.cls} ${className ?? ""}`}>{s.label}</Badge>;
+}
+
+export const TIPOS_OPERACION: HojaTipoOperacion[] = ["venta", "alquiler", "habitacion"];
+
+export const TIPO_OPERACION: Record<HojaTipoOperacion, string> = {
+  venta: "Venta",
+  alquiler: "Alquiler",
+  habitacion: "Habitación",
+};
+
+/** Categoría de la propiedad → tipo de operación por defecto de la hoja. */
+export const TIPO_POR_CATEGORIA: Record<Category, HojaTipoOperacion> = {
+  venta: "venta",
+  habitaciones: "habitacion",
+  turistico: "alquiler",
+};
+
+export const CITA_ESTADOS: CitaEstado[] = ["pendiente", "realizada", "cancelada"];
+
+export const CITA_ESTADO: Record<CitaEstado, { label: string; cls: string }> = {
+  pendiente: { label: "Pendiente", cls: "bg-[#DBEAFE] text-[#1D4ED8]" },
+  realizada: { label: "Realizada", cls: "bg-[#DCFCE7] text-[#15803D]" },
+  cancelada: { label: "Cancelada", cls: "bg-[#E5E7EB] text-[#374151]" },
+};
+
+export function CitaEstadoBadge({ estado, className }: { estado: CitaEstado; className?: string }) {
+  const s = CITA_ESTADO[estado];
+  return <Badge className={`${s.cls} ${className ?? ""}`}>{s.label}</Badge>;
+}
 
 // ---------------------------------------------------------------------
 // Comisión de gestión: solo marcamos si nos la han pagado en estos pisos.

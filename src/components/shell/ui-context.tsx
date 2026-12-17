@@ -6,6 +6,7 @@ type UI = {
   collapsed: boolean;
   setCollapsed: (v: boolean) => void;
   userEmail: string | null;
+  userId: string | null;
   searchOpen: boolean;
   setSearchOpen: (v: boolean) => void;
 };
@@ -30,13 +31,13 @@ function usePersisted<T>(key: string, initial: T) {
   return [v, set] as const;
 }
 
-export function UIProvider({ userEmail, children }: { userEmail: string | null; children: ReactNode }) {
+export function UIProvider({ userEmail, userId, children }: { userEmail: string | null; userId: string | null; children: ReactNode }) {
   const [collapsed, setCollapsed] = usePersisted("ap-ui-collapsed", false);
   const [searchOpen, setSearchOpen] = useState(false);
   const value = useMemo(
-    () => ({ collapsed, setCollapsed, userEmail, searchOpen, setSearchOpen }),
+    () => ({ collapsed, setCollapsed, userEmail, userId, searchOpen, setSearchOpen }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [collapsed, userEmail, searchOpen],
+    [collapsed, userEmail, userId, searchOpen],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

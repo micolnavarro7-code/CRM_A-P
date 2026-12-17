@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarCheck, DoorOpen, Search as SearchIcon } from "lucide-react";
+import { CalendarCheck, DoorOpen, Search as SearchIcon, User } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { datef, MESES_CORTOS, month0Of, yearOf } from "@/lib/format";
 import { useData } from "@/lib/store";
-import { CATEGORY, CHANNEL, fichaUrl } from "../domain";
+import { CATEGORY, CHANNEL, contactoUrl, fichaUrl } from "../domain";
 
 const norm = (s: string | null | undefined) =>
   (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -19,11 +19,12 @@ export function SearchResults({ q, onPick }: { q: string; onPick: () => void }) 
     const props = db.properties.filter((p) => [p.name, p.address, p.city, p.code].some((x) => norm(x).includes(n))).slice(0, 6);
     const bookings = db.bookings.filter((b) => [b.guest_name, b.booking_ref].some((x) => norm(x).includes(n))).slice(0, 6);
     const rooms = db.rooms.filter((r) => norm(r.tenant_name).includes(n)).slice(0, 6);
-    return { props, bookings, rooms };
+    const contacts = db.contacts.filter((c) => [c.name, c.email, c.phone, c.nif].some((x) => norm(x).includes(n))).slice(0, 6);
+    return { props, bookings, rooms, contacts };
   }, [q, db]);
 
-  if (!res) return <p className="px-4 py-6 text-center text-sm text-muted">Escribe al menos 2 letras: propiedad, huésped, inquilino o nº de reserva.</p>;
-  if (!res.props.length && !res.bookings.length && !res.rooms.length) return <p className="px-4 py-6 text-center text-sm text-muted">Sin resultados para «{q}».</p>;
+  if (!res) return <p className="px-4 py-6 text-center text-sm text-muted">Escribe al menos 2 letras: propiedad, contacto, huésped, inquilino o nº de reserva.</p>;
+  if (!res.props.length && !res.bookings.length && !res.rooms.length && !res.contacts.length) return <p className="px-4 py-6 text-center text-sm text-muted">Sin resultados para «{q}».</p>;
   const pname = (id: string) => db.properties.find((p) => p.id === id)?.name ?? "";
   const row = "flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-page";
 
@@ -48,6 +49,14 @@ export function SearchResults({ q, onPick }: { q: string; onPick: () => void }) 
             <span className="font-medium">{r.tenant_name}</span> · {pname(r.property_id)}
           </span>
           <span className="shrink-0 text-xs text-muted">{r.name}</span>
+        </Link>
+      ))}
+      {res.contacts.length > 0 && <Group title="Contactos" />}
+      {res.contacts.map((c) => (
+        <Link key={c.id} href={contactoUrl(c.id)} onClick={onPick} className={row}>
+          <User size={16} className="text-blue-brand" />
+          <span className="flex-1 truncate font-medium">{c.name}</span>
+          <span className="shrink-0 text-xs text-muted capitalize">{c.type}</span>
         </Link>
       ))}
       {res.bookings.length > 0 && <Group title="Reservas" />}

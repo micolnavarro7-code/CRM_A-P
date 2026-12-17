@@ -26,6 +26,13 @@ export function appendLocalRow<T extends TableName>(table: T, row: Tables[T]) {
   saveLocal(db);
 }
 
+/** Actualiza una fila de los datos locales (lo usa la firma remota sin DataProvider). */
+export function updateLocalRow<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>) {
+  const db = loadLocal();
+  db[table] = (db[table] as { id: string }[]).map((r) => (r.id === id ? { ...r, ...patch } : r)) as DB[T];
+  saveLocal(db);
+}
+
 /** Datos guardados en este navegador (modo local), ya migrados al formato actual; null si no hay. */
 export function readLocal(): DB | null {
   try {
@@ -119,7 +126,10 @@ type Store = {
 // Supabase devuelve como mucho 1000 filas por consulta: se piden por páginas.
 const PAGE = 1000;
 // Tablas con created_at: se cargan en orden de alta, como en modo local.
-const CON_ALTA = new Set<TableName>(["contacts", "properties", "rooms", "bookings", "transactions", "partners"]);
+const CON_ALTA = new Set<TableName>([
+  "contacts", "properties", "rooms", "bookings", "transactions", "partners",
+  "citas", "plantillas_hoja_visita", "hojas_visita", "hojas_visita_firmantes",
+]);
 
 /** Campos de Fase 1 (migración 0009) con sus valores por defecto, para habitaciones previas. */
 function conFase1<T>(r: T): T {
@@ -282,6 +292,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
           next.maintenance_tickets = d.maintenance_tickets.filter((t) => t.property_id !== id);
           next.documents = d.documents.filter((x) => x.property_id !== id);
         }
+        // Al borrar una hoja de visita caen sus firmantes (on delete cascade).
+        if (table === "hojas_visita") {
+          next.hojas_visita_firmantes = d.hojas_visita_firmantes.filter((f) => f.hoja_id !== id);
+        }
         return next;
       });
     },
@@ -297,6 +311,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const seedRemote = useCallback(async () => {
     if (!supabase) return;
     const seed = buildSeed();
+    // Las citas y hojas de ejemplo quedan a nombre de quien sube los datos: si
+    // no, el RLS por agente (migración 0011) se las ocultaría a sí mismo.
+    const { data } = await supabase.auth.getUser();
+    const me = data.user?.id;
+    if (me) {
+      seed.citas = seed.citas.map((c) => ({ ...c, agente_id: me }));
+      seed.hojas_visita = seed.hojas_visita.map((h) => ({ ...h, agente_id: me }));
+    }
     await uploadAll(supabase, seed);
     setDb(seed);
   }, []);

@@ -249,6 +249,74 @@ export type Document = {
   uploaded_at: string;
 };
 
+// ---------------------------------------------------------------------
+// Citas (visitas) — mini-agenda; punto de entrada para la hoja de visita.
+// Fechas con hora en ISO completo ("AAAA-MM-DDTHH:mm:ss…Z" o local).
+// ---------------------------------------------------------------------
+export type CitaEstado = "pendiente" | "realizada" | "cancelada";
+export type Cita = {
+  id: ID;
+  property_id: ID | null;
+  contact_id: ID | null;
+  agente_id: ID;
+  titulo: string | null;
+  fecha_hora: string; // ISO con hora
+  estado: CitaEstado;
+  notes: string | null;
+};
+
+// ---------------------------------------------------------------------
+// Hojas de visita firmadas
+// ---------------------------------------------------------------------
+/** Variables de la plantilla que se rellenan al generar cada hoja. */
+export type HojaTipoOperacion = "venta" | "alquiler" | "habitacion";
+export type HojaEstado = "borrador" | "pendiente_firma" | "firmada" | "anulada";
+
+export type PlantillaHojaVisita = {
+  id: ID;
+  nombre: string;
+  texto: string; // con {{variables}}
+  version: number;
+  activa: boolean;
+  created_at: string;
+};
+
+export type HojaVisita = {
+  id: ID;
+  numero: string | null; // HV-2026-0001
+  inmueble_id: ID | null;
+  cita_id: ID | null;
+  agente_id: ID;
+  tipo_operacion: HojaTipoOperacion;
+  fecha_hora_visita: string | null; // ISO con hora
+  estado: HojaEstado;
+  pdf_path: string | null;
+  pdf_hash: string | null;
+  plantilla_id: ID | null;
+  plantilla_version: number | null;
+  texto_legal: string | null; // snapshot ya renderizado (congelado)
+  plazo_meses: number | null;
+  honorarios: string | null;
+  geolocalizacion: { lat: number; lng: number; acc?: number } | null;
+  firma_ip: string | null;
+  firma_user_agent: string | null;
+  motivo_anulacion: string | null;
+  created_at: string;
+};
+
+export type HojaVisitaFirmante = {
+  id: ID;
+  hoja_id: ID;
+  contacto_id: ID | null;
+  nombre: string;
+  dni: string | null;
+  telefono: string | null;
+  email: string | null;
+  acepta_comunicaciones: boolean;
+  firma_path: string | null; // PNG en el bucket privado
+  firmado_at: string | null;
+};
+
 /** Nombre de tabla en BD → tipo de fila. */
 export type Tables = {
   contacts: Contact;
@@ -264,6 +332,10 @@ export type Tables = {
   maintenance_tickets: Ticket;
   documents: Document;
   partners: Partner;
+  citas: Cita;
+  plantillas_hoja_visita: PlantillaHojaVisita;
+  hojas_visita: HojaVisita;
+  hojas_visita_firmantes: HojaVisitaFirmante;
 };
 export type TableName = keyof Tables;
 export type DB = { [K in TableName]: Tables[K][] };
@@ -282,4 +354,11 @@ export const TABLES: TableName[] = [
   "maintenance_tickets",
   "documents",
   "partners",
+  // Hojas de visita y su agenda. El orden respeta las claves foráneas al subir
+  // a Supabase: citas y plantillas antes que las hojas, y las hojas antes que
+  // sus firmantes.
+  "citas",
+  "plantillas_hoja_visita",
+  "hojas_visita",
+  "hojas_visita_firmantes",
 ];

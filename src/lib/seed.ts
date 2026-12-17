@@ -3,7 +3,8 @@
 // reproduce esas cifras. Nombres de huéspedes y nº de reserva son ficticios.
 
 import { monthISO, r2, uid } from "./format";
-import type { Booking, Channel, Contact, DB, Deposit, MonthlyCost, Property, Room, Ticket, Transaction } from "./types";
+import { PLANTILLA_POR_DEFECTO, renderPlantilla, variablesDe } from "./hojas";
+import type { Booking, Channel, Cita, Contact, DB, Deposit, HojaVisita, HojaVisitaFirmante, MonthlyCost, PlantillaHojaVisita, Property, Room, Ticket, Transaction } from "./types";
 
 // PRNG determinista para que la semilla sea siempre igual.
 function rng(seed: number) {
@@ -291,6 +292,101 @@ function ejemploFianzas(): Deposit[] {
   }));
 }
 
+// Agente ficticio de las hojas de ejemplo. En Supabase, seedRemote lo cambia
+// por el id del usuario que sube los datos (si no, el RLS por agente se las
+// ocultaría a sí mismo).
+const AGENTE_DEMO = "00000000-0000-4000-8000-0000000000aa";
+
+// Hojas de visita de ejemplo: una plantilla activa y cinco hojas en distintos
+// estados. La primera demuestra el aviso de protección de honorarios (el
+// firmante «Carlos Ibáñez» ya figura como inquilino de Huertas).
+function ejemploHojas(properties: Property[]): Pick<DB, "citas" | "plantillas_hoja_visita" | "hojas_visita" | "hojas_visita_firmantes"> {
+  const prop = (id: string) => properties.find((p) => p.id === id);
+  const plantilla: PlantillaHojaVisita = {
+    id: uid(), nombre: "Hoja de visita estándar", texto: PLANTILLA_POR_DEFECTO, version: 1, activa: true, created_at: "2026-01-02T09:00:00",
+  };
+
+  const citas: Cita[] = [];
+  const hojas: HojaVisita[] = [];
+  const firmantes: HojaVisitaFirmante[] = [];
+  let seq = 0;
+
+  function nueva(
+    inmueble_id: string,
+    tipo: HojaVisita["tipo_operacion"],
+    estado: HojaVisita["estado"],
+    fecha: string, // ISO con hora
+    extra: Partial<HojaVisita> = {},
+  ): HojaVisita {
+    seq++;
+    const base: HojaVisita = {
+      id: uid(),
+      numero: `HV-2026-${String(seq).padStart(4, "0")}`,
+      inmueble_id,
+      cita_id: null,
+      agente_id: AGENTE_DEMO,
+      tipo_operacion: tipo,
+      fecha_hora_visita: fecha,
+      estado,
+      pdf_path: null,
+      pdf_hash: null,
+      plantilla_id: plantilla.id,
+      plantilla_version: plantilla.version,
+      texto_legal: null,
+      plazo_meses: 12,
+      honorarios: tipo === "venta" ? "el 3 % del precio de compraventa + IVA" : "una mensualidad de renta + IVA",
+      geolocalizacion: null,
+      firma_ip: null,
+      firma_user_agent: null,
+      motivo_anulacion: null,
+      created_at: fecha,
+      ...extra,
+    };
+    // Las hojas ya no editables congelan el texto legal renderizado.
+    if (estado === "firmada" || estado === "pendiente_firma" || estado === "anulada") {
+      base.texto_legal = renderPlantilla(PLANTILLA_POR_DEFECTO, variablesDe(base, prop(inmueble_id)));
+    }
+    hojas.push(base);
+    return base;
+  }
+
+  function firmante(hoja: HojaVisita, f: Partial<HojaVisitaFirmante> & Pick<HojaVisitaFirmante, "nombre">): void {
+    firmantes.push({
+      id: uid(), hoja_id: hoja.id, contacto_id: null, nombre: f.nombre, dni: f.dni ?? null,
+      telefono: f.telefono ?? null, email: f.email ?? null, acepta_comunicaciones: f.acepta_comunicaciones ?? false,
+      firma_path: f.firma_path ?? null, firmado_at: f.firmado_at ?? null,
+    });
+  }
+
+  // 1) Firmada · habitaciones · Huertas. El firmante reaparece como inquilino → aviso de honorarios.
+  const h1 = nueva(ID.huertas, "habitacion", "firmada", "2026-11-28T18:00", { firma_ip: "83.45.12.9", firma_user_agent: "Mozilla/5.0 (iPhone)" });
+  firmante(h1, { nombre: "Carlos Ibáñez", dni: "51234567A", telefono: "600 111 222", email: "carlos.ibanez@correo.com", acepta_comunicaciones: true, firmado_at: "2026-11-28T18:12" });
+
+  // 2) Firmada · venta. Dos firmantes (pareja compradora).
+  const h2 = nueva(ID.laxe, "venta", "firmada", "2026-12-02T11:30", { honorarios: "el 3 % del precio de compraventa + IVA", firma_ip: "88.12.200.4", firma_user_agent: "Mozilla/5.0 (Android)" });
+  firmante(h2, { nombre: "Marta Gil Prado", dni: "70111222B", telefono: "655 010 203", email: "marta.gil@correo.com", acepta_comunicaciones: false, firmado_at: "2026-12-02T11:45" });
+  firmante(h2, { nombre: "Javier Soto Ruiz", dni: "70333444C", telefono: "655 010 204", email: "javier.soto@correo.com", acepta_comunicaciones: true, firmado_at: "2026-12-02T11:46" });
+
+  // 3) Pendiente de firma (enlace remoto enviado) · alquiler · Cuéllar.
+  const h3 = nueva(ID.cuellar, "alquiler", "pendiente_firma", "2026-12-18T17:00");
+  firmante(h3, { nombre: "Elena Navarro", telefono: "622 334 455", email: "elena.navarro@correo.com" });
+
+  // 4) Borrador · alquiler · Dénia (sin firmantes todavía).
+  nueva(ID.denia, "alquiler", "borrador", "2026-12-20T10:00");
+
+  // 5) Anulada · habitaciones · Bardala.
+  nueva(ID.bardala, "habitacion", "anulada", "2026-11-15T12:00", { motivo_anulacion: "El cliente no se presentó a la visita." });
+
+  // Un par de citas futuras para el mini-módulo de agenda.
+  citas.push(
+    { id: uid(), property_id: ID.denia, contact_id: null, agente_id: AGENTE_DEMO, titulo: "Visita pareja interesada", fecha_hora: "2026-12-20T10:00", estado: "pendiente", notes: "Confirmar portero automático." },
+    { id: uid(), property_id: ID.cuellar, contact_id: null, agente_id: AGENTE_DEMO, titulo: "Segunda visita", fecha_hora: "2026-12-18T17:00", estado: "pendiente", notes: null },
+    { id: uid(), property_id: ID.laxe, contact_id: null, agente_id: AGENTE_DEMO, titulo: "Visita compradores", fecha_hora: "2026-12-02T11:30", estado: "realizada", notes: null },
+  );
+
+  return { citas, plantillas_hoja_visita: [plantilla], hojas_visita: hojas, hojas_visita_firmantes: firmantes };
+}
+
 export function buildSeed(): DB {
   const rand = rng(2026);
   const seq = { n: 0 };
@@ -341,7 +437,7 @@ export function buildSeed(): DB {
     ] as H[]).map((h) => habitacion(ID.puente, h)),
   ];
 
-  return {
+  const db: DB = {
     contacts: [
       contacto(ID.fuencisla, "propietario", "María Fuencisla", { notes: "Propietaria de Cuéllar. Reparto 50 %; la limpieza se le abona a ella." }),
       contacto(ID.propLaxe, "propietario", "Propietario de Laxe", { notes: "Completar datos." }),
@@ -396,5 +492,18 @@ export function buildSeed(): DB {
       { id: ID.socioA, name: "Pedro" },
       { id: ID.socioP, name: "Alex" },
     ],
+    citas: [],
+    plantillas_hoja_visita: [],
+    hojas_visita: [],
+    hojas_visita_firmantes: [],
   };
+
+  // Hojas de visita: necesitan las propiedades ya montadas (para el texto legal).
+  const ej = ejemploHojas(db.properties);
+  db.citas = ej.citas;
+  db.plantillas_hoja_visita = ej.plantillas_hoja_visita;
+  db.hojas_visita = ej.hojas_visita;
+  db.hojas_visita_firmantes = ej.hojas_visita_firmantes;
+
+  return db;
 }

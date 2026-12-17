@@ -13,8 +13,8 @@ import { SearchInput, SearchResults } from "./Search";
 import { Topbar } from "./Topbar";
 import { UIProvider, useUI } from "./ui-context";
 
-// Rutas públicas (sin login): el enlace que se manda a los inquilinos.
-const PUBLICAS = ["/aviso"];
+// Rutas públicas (sin login): el aviso de averías y la firma remota de hojas.
+const PUBLICAS = ["/aviso", "/firmar"];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -38,7 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <DataProvider>
-      <UIProvider userEmail={session?.user.email ?? null}>
+      <UIProvider userEmail={session?.user.email ?? null} userId={session?.user.id ?? null}>
         <Frame>{children}</Frame>
       </UIProvider>
     </DataProvider>
