@@ -20,6 +20,14 @@ export type Contact = {
 export type Category = "turistico" | "habitaciones" | "venta";
 export type PropertyStatus = "disponible" | "alquilada" | "reservado" | "arras" | "vendida" | "remodelacion";
 export type BusinessModel = "gestion" | "subarriendo" | "propia";
+/**
+ * Dentro de la categoría «habitaciones», cómo se explota el piso:
+ *   · habitaciones → una habitación (y un contrato) por inquilino.
+ *   · convencional → el piso entero a un solo inquilino con un único contrato.
+ * En ambos casos el inquilino y su contrato viven en `rooms`: en convencional
+ * hay una sola «unidad» que representa la vivienda completa.
+ */
+export type RentalMode = "habitaciones" | "convencional";
 export type Tag = { label: string; color: string };
 
 export type Property = {
@@ -38,6 +46,8 @@ export type Property = {
   useful_m2: number | null;
   owner_id: ID | null;
   business_model: BusinessModel;
+  // Solo en «habitaciones»: por habitaciones (defecto) o piso entero (convencional).
+  rental_mode: RentalMode;
   agency_pct: number;
   cleaning_by_owner: boolean;
   default_cleaning: number;
@@ -59,6 +69,11 @@ export type RoomStatus = "alquilada" | "reservada" | "libre";
 export type ContractStatus = "sin_firmar" | "en_revision" | "firmado" | "adenda" | "no_tiene";
 /** Co-titular de un contrato (segundo firmante). */
 export type CoTenant = { name: string; phone?: string | null; document?: string | null };
+/** Suministros y gastos de un alquiler convencional (piso entero). */
+export type UtilityKey = "agua" | "luz" | "gas" | "internet" | "comunidad" | "ibi" | "basura";
+/** Quién paga cada suministro: el inquilino, el propietario, o ya va incluido en la renta. */
+export type UtilityPayer = "inquilino" | "propietario" | "incluido";
+export type Utilities = Partial<Record<UtilityKey, UtilityPayer>>;
 export type Room = {
   id: ID;
   property_id: ID;
@@ -87,6 +102,15 @@ export type Room = {
   // Fin de contrato para el que Pedro ya ha gestionado el aviso de renovación.
   // Si coincide con end_date, la tarea está hecha; al cambiar end_date, reaparece.
   renewal_done_for: string | null;
+  // --- Alquiler convencional (piso entero). En «por habitaciones» quedan a null/[]. ---
+  deposit: number | null; // fianza / depósito (€)
+  deposit_date: string | null; // fecha de entrega de la fianza
+  deposit_returned_date: string | null; // fecha de devolución (null = no devuelta)
+  duration_months: number | null; // duración del contrato en meses (para calcular el fin)
+  occupants: number | null; // nº de personas que viven en la vivienda
+  pets: boolean; // se permiten mascotas
+  extra_charges: number | null; // gastos repercutidos al inquilino aparte de la renta (€ /mes)
+  utilities: Utilities; // quién paga cada suministro
   notes: string | null;
 };
 

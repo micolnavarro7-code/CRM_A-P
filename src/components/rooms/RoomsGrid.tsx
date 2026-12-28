@@ -1,35 +1,44 @@
 "use client";
 
-import { Bath, CalendarRange, DoorOpen, KeyRound, Maximize, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
+import { Bath, CalendarRange, DoorOpen, KeyRound, Maximize, PawPrint, Pencil, Phone, Plus, ShieldCheck, Trash2, User, Users } from "lucide-react";
 import { useState } from "react";
 import { datef, eur0f, numf, todayISO } from "@/lib/format";
 import { AVISO_DIAS, diasFinContrato, habitacionesDe } from "@/lib/stats";
 import { useData } from "@/lib/store";
 import type { Property, Room, RoomStatus } from "@/lib/types";
-import { RoomBadge } from "../domain";
+import { RoomBadge, UTILITY_LABEL, UTILITY_PAYER_LABEL } from "../domain";
 import { Button, cx, Empty } from "../ui";
 import { ContractToggle } from "./Contracts";
 import { RoomForm } from "./RoomForm";
 import { RoomStrip } from "./RoomStrip";
 
-/** Pestaña «Habitaciones» de la ficha: una tarjeta por habitación. */
+/** Pestaña «Habitaciones»/«Contrato» de la ficha: una tarjeta por habitación (o por el piso entero, en convencional). */
 export function RoomsGrid({ p }: { p: Property }) {
   const { db, remove } = useData();
   const rooms = habitacionesDe(db, p.id);
+  const convencional = p.rental_mode === "convencional";
   const [form, setForm] = useState<{ room?: Room; status?: RoomStatus } | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const hoy = todayISO();
+  // En convencional solo hay una unidad: el piso entero. No se añade una segunda.
+  const puedeAgregar = !convencional || rooms.length === 0;
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="min-w-56 flex-1"><RoomStrip rooms={rooms} /></div>
-        <Button size="sm" icon={<Plus size={14} />} onClick={() => setForm({})}>Agregar habitación</Button>
+        {puedeAgregar && (
+          <Button size="sm" icon={<Plus size={14} />} onClick={() => setForm({})}>
+            {convencional ? "Registrar alquiler" : "Agregar habitación"}
+          </Button>
+        )}
       </div>
 
       {rooms.length === 0 ? (
-        <Empty icon={<DoorOpen size={32} />} title="Este piso aún no tiene habitaciones">
-          Agrega cada habitación con su renta para ver cuáles están alquiladas y cuáles libres.
+        <Empty icon={<DoorOpen size={32} />} title={convencional ? "Este piso aún no tiene contrato" : "Este piso aún no tiene habitaciones"}>
+          {convencional
+            ? "Registra el alquiler del piso completo: inquilino, renta, fianza y contrato."
+            : "Agrega cada habitación con su renta para ver cuáles están alquiladas y cuáles libres."}
         </Empty>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -69,6 +78,7 @@ export function RoomsGrid({ p }: { p: Property }) {
                         </p>
                       )}
                       <ContractToggle room={r} className="mt-2" />
+                      {convencional && <ConvencionalDetalle r={r} />}
                     </>
                   )}
                   {dias != null && dias <= AVISO_DIAS && (
@@ -82,7 +92,7 @@ export function RoomsGrid({ p }: { p: Property }) {
                 <div className="mt-3 flex items-center gap-1">
                   {confirm === r.id ? (
                     <>
-                      <span className="mr-auto text-xs text-ink-2">¿Eliminar habitación?</span>
+                      <span className="mr-auto text-xs text-ink-2">{convencional ? "¿Eliminar contrato?" : "¿Eliminar habitación?"}</span>
                       <Button variant="danger" size="sm" onClick={() => remove("rooms", r.id)}>Eliminar</Button>
                       <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>No</Button>
                     </>
@@ -108,10 +118,37 @@ export function RoomsGrid({ p }: { p: Property }) {
           propertyId={p.id}
           initial={form.room}
           status={form.status}
-          defaultName={`Habitación ${rooms.length + 1}`}
+          convencional={convencional}
+          defaultName={convencional ? "Piso completo" : `Habitación ${rooms.length + 1}`}
           onClose={() => setForm(null)}
         />
       )}
     </>
+  );
+}
+
+/** Datos propios del alquiler convencional en la tarjeta del contrato. */
+function ConvencionalDetalle({ r }: { r: Room }) {
+  const utils = Object.entries(r.utilities) as [keyof typeof UTILITY_LABEL, keyof typeof UTILITY_PAYER_LABEL][];
+  return (
+    <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2 text-[12px] text-ink-2">
+      {r.deposit != null && (
+        <p className="flex items-center gap-1.5">
+          <ShieldCheck size={13} className="text-muted" />
+          Fianza {eur0f(r.deposit)}
+          {r.deposit_returned_date ? ` · devuelta ${datef(r.deposit_returned_date)}` : r.deposit_date ? ` · entregada ${datef(r.deposit_date)}` : ""}
+        </p>
+      )}
+      {(r.occupants != null || r.pets) && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {r.occupants != null && <span className="inline-flex items-center gap-1.5"><Users size={13} className="text-muted" />{numf(r.occupants)} ocupantes</span>}
+          {r.pets && <span className="inline-flex items-center gap-1.5"><PawPrint size={13} className="text-muted" />Mascotas</span>}
+        </p>
+      )}
+      {r.extra_charges != null && r.extra_charges > 0 && <p>Gastos aparte: {eur0f(r.extra_charges)} /mes</p>}
+      {utils.length > 0 && (
+        <p className="text-muted">{utils.map(([k, v]) => `${UTILITY_LABEL[k]}: ${UTILITY_PAYER_LABEL[v]}`).join(" · ")}</p>
+      )}
+    </div>
   );
 }

@@ -7,7 +7,7 @@ import { Suspense, useState, type ReactNode } from "react";
 import { BookingForm } from "@/components/bookings/BookingForm";
 import { BookingsTable } from "@/components/bookings/BookingsTable";
 import { CSV_COLUMNS, filaCsv } from "@/components/bookings/CsvImport";
-import { AvisoSinDesglose, CATEGORY, cobramosComision, MODEL, STATUS, StatusBadge } from "@/components/domain";
+import { AvisoSinDesglose, CATEGORY, cobramosComision, MODEL, RENTAL_MODE, ROOM_STATUS, STATUS, StatusBadge, UTILITY_LABEL, UTILITY_PAYER_LABEL } from "@/components/domain";
 import { GenerarHojaButton } from "@/components/hojas/GenerarHojaButton";
 import { HojasDeInmueble } from "@/components/hojas/HojasHistorial";
 import { MonthlyToggles } from "@/components/payments/MonthlyToggles";
@@ -23,7 +23,7 @@ import { downloadCSV } from "@/lib/export";
 import { datef, eur0f, eurf, numf, pctf, r2, rangoMeses, todayISO, toggleMes, yearOf } from "@/lib/format";
 import { AVISO_DIAS, diasFinContrato, habitacionesDe, resumenHabitaciones } from "@/lib/stats";
 import { useData } from "@/lib/store";
-import type { Property } from "@/lib/types";
+import type { Property, Room } from "@/lib/types";
 
 type Tab = "habitaciones" | "resumen" | "reservas" | "gastos" | "comision" | "hojas" | "datos";
 
@@ -125,8 +125,10 @@ function FichaVenta({ p, ownerName, onEdit }: { p: Property; ownerName?: string;
 
 function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; ownerName?: string; tabInicial: Tab | null; onEdit: () => void }) {
   const { db } = useData();
-  const porHabitaciones = p.category === "habitaciones";
-  const [tabElegida, setTab] = useState<Tab>(tabInicial ?? (porHabitaciones ? "habitaciones" : "resumen"));
+  const esHabitaciones = p.category === "habitaciones";
+  const convencional = esHabitaciones && p.rental_mode === "convencional";
+  const porHabitaciones = esHabitaciones && !convencional;
+  const [tabElegida, setTab] = useState<Tab>(tabInicial ?? (esHabitaciones ? "habitaciones" : "resumen"));
   const [year, setYear] = useState(Number(todayISO().slice(0, 4)));
   const [nueva, setNueva] = useState(false);
 
@@ -142,7 +144,7 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
   const hab = resumenHabitaciones(rooms);
   const porRenovar = rooms.filter((r) => (diasFinContrato(r, hoy) ?? Infinity) <= AVISO_DIAS).length;
   const tabs: { value: Tab; label: string }[] = [
-    ...(porHabitaciones ? [{ value: "habitaciones" as Tab, label: `Habitaciones (${rooms.length})` }] : []),
+    ...(esHabitaciones ? [{ value: "habitaciones" as Tab, label: convencional ? "Contrato" : `Habitaciones (${rooms.length})` }] : []),
     { value: "resumen", label: "Resumen anual" },
     { value: "reservas", label: `Reservas (${reservas.length})` },
     ...(p.business_model === "subarriendo" ? [{ value: "gastos" as Tab, label: "Gastos fijos" }] : []),
@@ -176,7 +178,9 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
         {tab !== "habitaciones" && <YearNav year={year} onChange={setYear} />}
       </div>
 
-      {porHabitaciones ? (
+      {convencional ? (
+        <ConvencionalKpis unit={rooms[0]} hoy={hoy} />
+      ) : porHabitaciones ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="Ocupación" value={pctf(hab.total ? hab.alquiladas / hab.total : null)} icon={<Percent size={16} />} tone="ocupacion">
             {hab.alquiladas} de {hab.total} habitaciones alquiladas
@@ -233,6 +237,28 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
   );
 }
 
+/** KPIs del alquiler convencional (piso entero): estado, renta, fin de contrato y fianza. */
+function ConvencionalKpis({ unit, hoy }: { unit?: Room; hoy: string }) {
+  const estado = unit?.status ?? "libre";
+  const dias = unit ? diasFinContrato(unit, hoy) : null;
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Kpi label="Estado" value={ROOM_STATUS[estado].label} icon={<DoorOpen size={16} />} tone={estado === "alquilada" ? "ingreso" : estado === "libre" ? "ink" : "ocupacion"}>
+        {unit?.tenant_name || (estado === "libre" ? "Sin inquilino" : "—")}
+      </Kpi>
+      <Kpi label="Renta mensual" value={unit && unit.rent ? eur0f(unit.rent) : "—"} icon={<Euro size={16} />} tone="ingreso">
+        {unit?.extra_charges ? `+ ${eur0f(unit.extra_charges)} de gastos aparte` : "Sin gastos aparte"}
+      </Kpi>
+      <Kpi label="Fin de contrato" value={unit?.end_date ? datef(unit.end_date) : "—"} icon={<CalendarClock size={16} />} tone={dias != null && dias <= AVISO_DIAS ? "gasto" : "ink"}>
+        {dias == null ? "Sin fecha de fin" : dias < 0 ? `Vencido hace ${-dias} días` : `Quedan ${dias} días`}
+      </Kpi>
+      <Kpi label="Fianza" value={unit?.deposit != null ? eur0f(unit.deposit) : "—"} icon={<Euro size={16} />}>
+        {unit?.deposit_returned_date ? `Devuelta el ${datef(unit.deposit_returned_date)}` : unit?.deposit != null ? "Retenida" : "Sin registrar"}
+      </Kpi>
+    </div>
+  );
+}
+
 /** Comisión de gestión: marcar los meses en que el propietario ya nos la ha pagado. */
 function Comision({ p, year }: { p: Property; year: number }) {
   const { update } = useData();
@@ -260,19 +286,37 @@ function Datos({ p, ownerName }: { p: Property; ownerName?: string }) {
   const [confirmDel, setConfirmDel] = useState(false);
   const venta = p.category === "venta";
   const porHabitaciones = p.category === "habitaciones";
+  const convencional = porHabitaciones && p.rental_mode === "convencional";
+  const unit = convencional ? habitacionesDe(db, p.id)[0] : undefined;
+  const suministros = unit ? (Object.entries(unit.utilities) as [keyof typeof UTILITY_LABEL, keyof typeof UTILITY_PAYER_LABEL][]) : [];
   const filas: [string, string][] = [
     ["Categoría", CATEGORY[p.category].label],
+    ...(porHabitaciones ? ([["Modo de alquiler", RENTAL_MODE[p.rental_mode].label]] as [string, string][]) : []),
     ["Código", p.code ?? "—"],
     ["Tipo", p.type],
     ["Dirección", p.address ?? "—"],
     ["Ciudad", p.city ?? "—"],
-    porHabitaciones
-      ? ["Renta mensual (habitaciones alquiladas)", eurf(resumenHabitaciones(habitacionesDe(db, p.id)).renta)]
-      : [venta ? "Precio de venta" : "Precio /mes", p.price != null ? eurf(p.price) : "—"],
+    convencional
+      ? ["Renta mensual (piso entero)", unit && unit.rent ? eurf(unit.rent) : "—"]
+      : porHabitaciones
+        ? ["Renta mensual (habitaciones alquiladas)", eurf(resumenHabitaciones(habitacionesDe(db, p.id)).renta)]
+        : [venta ? "Precio de venta" : "Precio /mes", p.price != null ? eurf(p.price) : "—"],
     ["Habitaciones", numf(p.bedrooms)],
     ["Baños", numf(p.bathrooms)],
     ["m² construidos / útiles", `${numf(p.built_m2)} / ${numf(p.useful_m2)}`],
     ["Propietario", ownerName ?? "—"],
+    ...(convencional && unit
+      ? ([
+          ["Inquilino", unit.tenant_name ?? "—"],
+          ["Inicio / fin del contrato", `${datef(unit.start_date)} → ${datef(unit.end_date)}`],
+          ["Duración", unit.duration_months != null ? `${numf(unit.duration_months)} meses` : "—"],
+          ["Fianza", unit.deposit != null ? eurf(unit.deposit) : "—"],
+          ["Ocupantes", numf(unit.occupants)],
+          ["Mascotas", unit.pets ? "Sí" : "No"],
+          ["Gastos aparte de la renta", unit.extra_charges != null ? `${eurf(unit.extra_charges)} /mes` : "—"],
+          ["Suministros", suministros.length ? suministros.map(([k, v]) => `${UTILITY_LABEL[k]}: ${UTILITY_PAYER_LABEL[v]}`).join(" · ") : "—"],
+        ] as [string, string][])
+      : []),
     ...(venta
       ? []
       : ([
@@ -297,7 +341,7 @@ function Datos({ p, ownerName }: { p: Property; ownerName?: string }) {
       <div className="mt-6 flex flex-wrap items-center gap-2">
         {confirmDel ? (
           <>
-            <span className="text-sm text-ink-2">{venta ? "Se borrará la propiedad." : porHabitaciones ? "Se borrarán también sus habitaciones, reservas y gastos fijos." : "Se borrarán también sus reservas y gastos fijos."} ¿Seguro?</span>
+            <span className="text-sm text-ink-2">{venta ? "Se borrará la propiedad." : convencional ? "Se borrará también su contrato, reservas y gastos fijos." : porHabitaciones ? "Se borrarán también sus habitaciones, reservas y gastos fijos." : "Se borrarán también sus reservas y gastos fijos."} ¿Seguro?</span>
             <Button variant="danger" size="sm" onClick={async () => { await remove("properties", p.id); router.push(`/#${p.category}`); }}>Sí, eliminar</Button>
             <Button variant="ghost" size="sm" onClick={() => setConfirmDel(false)}>Cancelar</Button>
           </>

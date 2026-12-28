@@ -68,6 +68,14 @@ export function nights(a: string, b: string) {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 }
 
+/** Suma `n` meses a una fecha ISO "AAAA-MM-DD" (ajusta el día si el mes destino es más corto). */
+export function addMonths(iso: string, n: number): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const base = new Date(y, m - 1 + n, d);
+  if (base.getDate() !== d) base.setDate(0); // p. ej. 31 ene + 1 mes → 28/29 feb
+  return `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(base.getDate()).padStart(2, "0")}`;
+}
+
 /** Añade o quita un mes (día 1) de una lista de meses, devolviendo una nueva ordenada. */
 export function toggleMes(meses: string[], mes: string): string[] {
   return meses.includes(mes) ? meses.filter((m) => m !== mes) : [...meses, mes].sort();

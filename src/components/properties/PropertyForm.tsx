@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { todayISO, uid } from "@/lib/format";
 import { useData } from "@/lib/store";
 import type { Category, Property } from "@/lib/types";
-import { CATEGORIES, CATEGORY, MODEL, PROPERTY_TYPES, STATUS } from "../domain";
+import { CATEGORIES, CATEGORY, MODEL, PROPERTY_TYPES, RENTAL_MODE, RENTAL_MODES, STATUS } from "../domain";
 import { Button, Checkbox, cx, Field, Input, Modal, Select } from "../ui";
 
 const NEW_OWNER = "__nuevo__";
@@ -13,7 +13,7 @@ function blank(category: Category): Property {
   return {
     id: uid(), category, code: "", name: "", address: "", city: "", type: "Piso",
     status: "disponible", price: null, bedrooms: null, bathrooms: null,
-    built_m2: null, useful_m2: null, owner_id: null, business_model: "gestion", agency_pct: 0.25,
+    built_m2: null, useful_m2: null, owner_id: null, business_model: "gestion", rental_mode: "habitaciones", agency_pct: 0.25,
     cleaning_by_owner: false, default_cleaning: 0, ibi: null, comunidad: null, seguro: null, photo_url: null, tags: [], commission_paid: [], updated_at: todayISO(),
   };
 }
@@ -152,6 +152,37 @@ export function PropertyForm({ open, onClose, initial, category = "turistico" }:
         })}
       </div>
 
+      {p.category === "habitaciones" && (
+        <div className="mb-5">
+          <span className="text-[13px] font-medium text-ink-2">¿Cómo se alquila el piso?</span>
+          <div className="mt-1.5 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Modo de alquiler">
+            {RENTAL_MODES.map((m) => {
+              const Icon = RENTAL_MODE[m].icon;
+              const on = p.rental_mode === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => set("rental_mode", m)}
+                  className={cx(
+                    "flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition",
+                    on ? "border-blue-brand bg-blue-brand/5 ring-2 ring-blue-brand/15" : "border-line hover:border-blue-brand/40",
+                  )}
+                >
+                  <span className={cx("mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg", on ? "bg-blue-brand/10 text-blue-brand" : "bg-page text-ink-2")}><Icon size={16} /></span>
+                  <span>
+                    <span className="block text-sm font-medium text-ink">{RENTAL_MODE[m].label}</span>
+                    <span className="block text-[12px] text-muted">{RENTAL_MODE[m].sub}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Nombre *"><Input value={p.name} onChange={(e) => set("name", e.target.value)} placeholder="Ej. Laxe" /></Field>
         <Field label="Código"><Input value={p.code ?? ""} onChange={(e) => set("code", e.target.value)} placeholder="Ej. LAX-01" /></Field>
@@ -173,7 +204,11 @@ export function PropertyForm({ open, onClose, initial, category = "turistico" }:
             <Input type="number" step="0.01" min="0" value={p.price ?? ""} onChange={(e) => set("price", numOrNull(e.target.value))} />
           </Field>
         ) : (
-          <p className="self-end pb-2 text-xs text-muted">La renta se calcula con las habitaciones, que se agregan desde la ficha del piso.</p>
+          <p className="self-end pb-2 text-xs text-muted">
+            {p.rental_mode === "convencional"
+              ? "La renta y el contrato del piso se registran desde la ficha, en la pestaña «Contrato»."
+              : "La renta se calcula con las habitaciones, que se agregan desde la ficha del piso."}
+          </p>
         )}
         <div className="grid grid-cols-2 gap-4">
           <Field label="Habitaciones"><Input type="number" min="0" value={p.bedrooms ?? ""} onChange={(e) => set("bedrooms", numOrNull(e.target.value))} /></Field>

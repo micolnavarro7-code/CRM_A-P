@@ -115,13 +115,20 @@ export function Pisos() {
                     <td className="max-w-44 truncate px-3 py-2.5 text-ink-2">{owner(f)}</td>
                     <td className="px-3 py-2.5 text-ink-2">{f.p.city ?? "—"}</td>
                     <td className="px-3 py-2.5">
-                      {libre ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-medium text-[#15803D]">Libre</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-xs font-medium text-[#1D4ED8]">
-                          Ocupado {f.hab.alquiladas}/{f.hab.total}
-                        </span>
-                      )}
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        {f.p.rental_mode === "convencional" && (
+                          <span className="inline-flex items-center rounded-full bg-[#EDE9FE] px-2.5 py-0.5 text-xs font-medium text-[#6D28D9]">Convencional</span>
+                        )}
+                        {libre ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-medium text-[#15803D]">Libre</span>
+                        ) : f.p.rental_mode === "convencional" ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-xs font-medium text-[#1D4ED8]">Alquilado</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-xs font-medium text-[#1D4ED8]">
+                            Ocupado {f.hab.alquiladas}/{f.hab.total}
+                          </span>
+                        )}
+                      </span>
                     </td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">
                       <span className="font-semibold text-ingreso">{eur0f(f.hab.renta)}</span>

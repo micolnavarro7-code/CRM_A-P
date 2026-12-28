@@ -91,6 +91,8 @@ export function parseRooms(rows: Pick[], db: DB): (Room | string)[] {
       start_date: ocupada ? start : null, end_date: ocupada ? end : null,
       ipc_update: false, ipc_date: null,
       rent_paid: [], rent_invoiced: [], renewal_done_for: null,
+      deposit: null, deposit_date: null, deposit_returned_date: null, duration_months: null,
+      occupants: null, pets: false, extra_charges: null, utilities: {},
       notes: pick("notas") ?? null,
     };
   });

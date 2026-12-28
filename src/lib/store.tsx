@@ -83,6 +83,12 @@ export function readLocal(): DB | null {
         db.maintenance_tickets = db.maintenance_tickets.map(conIncidencia);
         saveLocal(db);
       }
+      // Alquiler convencional (migración 0011): modo del piso y campos de la unidad.
+      if (db.rooms.some((r) => (r as { utilities?: unknown }).utilities === undefined) || db.properties.some((p) => (p as { rental_mode?: unknown }).rental_mode === undefined)) {
+        db.rooms = db.rooms.map(conConvencional);
+        db.properties = db.properties.map((p) => ({ ...p, rental_mode: p.rental_mode ?? "habitaciones" }));
+        saveLocal(db);
+      }
       return db;
     }
   } catch {}
@@ -150,6 +156,22 @@ function conFase1<T>(r: T): T {
 function conCostesFijos<T>(p: T): T {
   const x = p as Record<string, unknown>;
   return { ...x, ibi: x.ibi ?? null, comunidad: x.comunidad ?? null, seguro: x.seguro ?? null } as T;
+}
+
+/** Campos del alquiler convencional (migración 0011) con sus valores por defecto, para habitaciones previas. */
+function conConvencional<T>(r: T): T {
+  const x = r as Record<string, unknown>;
+  return {
+    ...x,
+    deposit: x.deposit ?? null,
+    deposit_date: x.deposit_date ?? null,
+    deposit_returned_date: x.deposit_returned_date ?? null,
+    duration_months: x.duration_months ?? null,
+    occupants: x.occupants ?? null,
+    pets: x.pets ?? false,
+    extra_charges: x.extra_charges ?? null,
+    utilities: x.utilities ?? {},
+  } as T;
 }
 
 /** Campos de incidencias (migración 0010) con sus valores por defecto, para tickets previos. */
@@ -228,8 +250,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         });
         // Columnas añadidas en migraciones posteriores: si la BD aún no las tiene,
         // damos valores por defecto para que la app no se rompa al leer.
-        next.rooms = next.rooms.map((r) => conFase1({ ...r, tenant_phone: r.tenant_phone ?? null, rent_paid: r.rent_paid ?? [], renewal_done_for: r.renewal_done_for ?? null }));
-        next.properties = next.properties.map((p) => conCostesFijos({ ...p, commission_paid: p.commission_paid ?? [] }));
+        next.rooms = next.rooms.map((r) => conConvencional(conFase1({ ...r, tenant_phone: r.tenant_phone ?? null, rent_paid: r.rent_paid ?? [], renewal_done_for: r.renewal_done_for ?? null })));
+        next.properties = next.properties.map((p) => conCostesFijos({ ...p, commission_paid: p.commission_paid ?? [], rental_mode: p.rental_mode ?? "habitaciones" }));
         next.maintenance_tickets = next.maintenance_tickets.map(conIncidencia);
         next.transactions = next.transactions.map((t) => conContabilidad(t as unknown as Record<string, unknown>) as unknown as (typeof next.transactions)[number]);
       }
@@ -340,7 +362,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 const NUMERIC = new Set([
   "price", "payout", "platform_fee", "cleaning", "vat", "net_profit", "rent", "electricity", "water", "internet",
   "amount", "returned_amount", "base", "total", "cost", "agency_pct", "default_cleaning", "built_m2", "useful_m2", "size", "size_m2",
-  "ibi", "comunidad", "seguro",
+  "ibi", "comunidad", "seguro", "deposit", "extra_charges",
 ]);
 function numerify(row: Record<string, unknown>) {
   const out: Record<string, unknown> = { ...row };

@@ -133,7 +133,7 @@ export function parseProperties(rows: Pick[], db: DB): (Row | string)[] {
         price: category === "habitaciones" ? null : parseNum(pick("precio")),
         bedrooms: int(pick("dormitorios")), bathrooms: int(pick("banos")),
         built_m2: parseNum(pick("construidos")), useful_m2: parseNum(pick("utiles")),
-        owner_id, business_model: model, agency_pct: pct,
+        owner_id, business_model: model, rental_mode: "habitaciones", agency_pct: pct,
         cleaning_by_owner: model === "gestion" && !venta && parseBool(pick("limpiezaProp")),
         default_cleaning: venta ? 0 : parseNum(pick("limpieza")) ?? 0,
         ibi: null, comunidad: null, seguro: null,

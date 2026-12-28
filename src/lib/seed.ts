@@ -64,6 +64,7 @@ const propiedad = (p: Partial<Property> & Pick<Property, "id" | "name" | "code" 
   built_m2: null,
   useful_m2: null,
   owner_id: null,
+  rental_mode: "habitaciones",
   agency_pct: 0,
   cleaning_by_owner: false,
   default_cleaning: 60,
@@ -121,7 +122,10 @@ const habitacion = (property_id: string, [name, rent, size_m2, private_bath, sta
     rent_paid: paid,
     // Facturamos lo cobrado salvo los dos últimos meses (quedan «cobrado sin facturar»).
     rent_invoiced: paid.slice(0, Math.max(0, paid.length - 2)),
-    renewal_done_for: null, notes: notes ?? null,
+    renewal_done_for: null,
+    deposit: null, deposit_date: null, deposit_returned_date: null, duration_months: null,
+    occupants: null, pets: false, extra_charges: null, utilities: {},
+    notes: notes ?? null,
   };
 };
 

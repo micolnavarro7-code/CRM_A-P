@@ -1,7 +1,7 @@
-import { CalendarRange, DoorOpen, Luggage, Tag, type LucideIcon } from "lucide-react";
+import { CalendarRange, DoorOpen, Home, Luggage, Tag, type LucideIcon } from "lucide-react";
 import { CANALES } from "@/lib/calc";
 import { eurf } from "@/lib/format";
-import type { BookingKind, BusinessModel, Category, Channel, CitaEstado, ContractStatus, DesgloseCanal, HojaEstado, HojaTipoOperacion, Property, PropertyStatus, RoomStatus, TicketCategory, TicketOrigin, TicketStatus } from "@/lib/types";
+import type { BookingKind, BusinessModel, Category, Channel, CitaEstado, ContractStatus, DesgloseCanal, HojaEstado, HojaTipoOperacion, Property, PropertyStatus, RentalMode, RoomStatus, TicketCategory, TicketOrigin, TicketStatus, UtilityKey, UtilityPayer } from "@/lib/types";
 import { Badge } from "./ui";
 
 export const STATUS: Record<PropertyStatus, { label: string; cls: string }> = {
@@ -47,6 +47,45 @@ export const CATEGORY: Record<Category, { label: string; nav: string; sub: strin
     cls: "bg-[#FFEDD5] text-[#C2410C]",
     statuses: ["disponible", "reservado", "arras", "vendida", "remodelacion"],
   },
+};
+
+/** Modo de explotación de un piso de la categoría «habitaciones». */
+export const RENTAL_MODES: RentalMode[] = ["habitaciones", "convencional"];
+
+export const RENTAL_MODE: Record<RentalMode, { label: string; short: string; sub: string; icon: LucideIcon }> = {
+  habitaciones: {
+    label: "Por habitaciones",
+    short: "Habitaciones",
+    sub: "Una habitación y un contrato por inquilino",
+    icon: DoorOpen,
+  },
+  convencional: {
+    label: "Convencional (piso entero)",
+    short: "Convencional",
+    sub: "El piso completo a un solo inquilino con un único contrato",
+    icon: Home,
+  },
+};
+
+// Suministros y gastos de un alquiler convencional: quién paga cada cosa.
+export const UTILITY_KEYS: UtilityKey[] = ["agua", "luz", "gas", "internet", "comunidad", "ibi", "basura"];
+
+export const UTILITY_LABEL: Record<UtilityKey, string> = {
+  agua: "Agua",
+  luz: "Luz",
+  gas: "Gas",
+  internet: "Internet",
+  comunidad: "Comunidad",
+  ibi: "IBI",
+  basura: "Basura",
+};
+
+export const UTILITY_PAYERS: UtilityPayer[] = ["inquilino", "propietario", "incluido"];
+
+export const UTILITY_PAYER_LABEL: Record<UtilityPayer, string> = {
+  inquilino: "Inquilino",
+  propietario: "Propietario",
+  incluido: "Incluido en la renta",
 };
 
 export const ROOM_STATUSES: RoomStatus[] = ["alquilada", "reservada", "libre"];
