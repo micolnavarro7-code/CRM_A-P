@@ -1,20 +1,24 @@
 "use client";
 
-import { Bath, BedDouble, MapPin, Maximize, Ruler, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
+import { Bath, BedDouble, MapPin, Maximize, Ruler, TrendingDown, TrendingUp, User, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { eur0f, eurf, numf, pctf, rangoMeses } from "@/lib/format";
 import { habitacionesDe, type StatsPropiedad } from "@/lib/stats";
 import { useData } from "@/lib/store";
 import type { Property } from "@/lib/types";
-import { AvisoSinDesglose, CATEGORY, fichaUrl, StatusBadge } from "../domain";
+import { AvisoSinDesglose, CATEGORY, fichaUrl, RoomBadge, StatusBadge } from "../domain";
 import { RoomStrip } from "../rooms/RoomStrip";
 import { Badge, cx } from "../ui";
 import { TagEditor } from "./TagEditor";
 
 export function PriceLabel({ p, s }: { p: Property; s: StatsPropiedad }) {
   const alquiler = p.category !== "venta";
-  // Por habitaciones: lo que se cobra ahora por las habitaciones alquiladas.
-  if (p.category === "habitaciones" && s.habitaciones.total) return <>{eur0f(s.habitaciones.renta)}<span className="font-normal opacity-70"> /mes</span></>;
+  // Habitaciones: lo cobrado por las alquiladas. Convencional: la renta del contrato del piso.
+  if (p.category === "habitaciones" && s.habitaciones.total) {
+    const h = s.habitaciones;
+    const renta = p.rental_mode === "convencional" ? h.renta || h.potencial : h.renta;
+    return <>{eur0f(renta)}<span className="font-normal opacity-70"> /mes</span></>;
+  }
   if (p.price != null) return <>{eur0f(p.price)}{alquiler && <span className="font-normal opacity-70"> /mes</span>}</>;
   if (alquiler && s.mediaMensual != null) return <>{eur0f(s.mediaMensual)}<span className="font-normal opacity-70"> /mes · media</span></>;
   return <span className="font-normal opacity-70">Sin precio</span>;
@@ -41,7 +45,10 @@ export function PropertyCard({ p, s }: { p: Property; s: StatsPropiedad }) {
   const { db } = useData();
   const Icon = CATEGORY[p.category].icon;
   const m2 = eurM2(p);
-  const hab = p.category === "habitaciones" ? s.habitaciones : null;
+  const convencional = p.category === "habitaciones" && p.rental_mode === "convencional";
+  const unit = convencional ? habitacionesDe(db, p.id)[0] : undefined;
+  // El aspecto «por habitaciones» (rejilla de cuartos) solo en ese modo.
+  const hab = p.category === "habitaciones" && !convencional ? s.habitaciones : null;
   return (
     <Link href={fichaUrl(p.id)} className="group flex flex-col overflow-hidden rounded-[var(--radius-card)] bg-card shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:shadow-lg">
       <div className="relative h-36 bg-gradient-to-br from-[#e8edf5] to-[#dbe6f7]">
@@ -51,7 +58,9 @@ export function PropertyCard({ p, s }: { p: Property; s: StatsPropiedad }) {
         ) : (
           <Icon size={48} strokeWidth={1.3} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-blue-brand/50" />
         )}
-        {hab && hab.total > 0 && p.status !== "remodelacion" ? (
+        {convencional ? (
+          <Badge className="absolute top-3 left-3 bg-[#EDE9FE] text-[#6D28D9] shadow-sm">Convencional</Badge>
+        ) : hab && hab.total > 0 && p.status !== "remodelacion" ? (
           <Badge className={cx("absolute top-3 left-3 shadow-sm", hab.libres ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#DBEAFE] text-[#1D4ED8]")}>
             {hab.alquiladas}/{hab.total} alquiladas
           </Badge>
@@ -73,7 +82,19 @@ export function PropertyCard({ p, s }: { p: Property; s: StatsPropiedad }) {
           {p.address || p.city || "Sin dirección"}
         </p>
         <TagEditor property={p} />
-        {hab ? (
+        {convencional ? (
+          <div className="mt-auto border-t border-line pt-3 text-[13px]">
+            {unit && unit.status !== "libre" ? (
+              <p className="flex flex-wrap items-center gap-1.5 text-ink-2">
+                <User size={14} className="text-muted" />
+                <span className="truncate">{unit.tenant_name || "Sin nombre"}</span>
+                <RoomBadge status={unit.status} />
+              </p>
+            ) : (
+              <p className="text-[#15803D]">Piso libre · sin inquilino</p>
+            )}
+          </div>
+        ) : hab ? (
           <div className="mt-auto border-t border-line pt-3">
             <RoomStrip rooms={habitacionesDe(db, p.id)} />
           </div>
@@ -88,6 +109,8 @@ export function PropertyCard({ p, s }: { p: Property; s: StatsPropiedad }) {
         <p className="num text-[12px] text-muted">
           {p.category === "venta" ? (
             m2 != null ? <>{eur0f(m2)} /m² construido</> : "Sin precio por m²"
+          ) : convencional ? (
+            !unit ? "Registra el contrato desde la ficha" : unit.status !== "libre" ? "Piso completo alquilado" : <><span className="font-semibold text-[#15803D]">{eur0f(unit.rent)} /mes</span> por alquilar</>
           ) : hab ? (
             hab.total === 0 ? "Agrega sus habitaciones desde la ficha" : hab.libres ? <><span className="font-semibold text-[#15803D]">{eur0f(hab.porAlquilar)} /mes</span> por alquilar</> : "Todas las habitaciones ocupadas"
           ) : (
