@@ -3,17 +3,17 @@
 import { useRef, useState } from "react";
 import { todayISO, uid } from "@/lib/format";
 import { useData } from "@/lib/store";
-import type { Category, Property } from "@/lib/types";
+import type { Category, Property, RentalMode } from "@/lib/types";
 import { CATEGORIES, CATEGORY, MODEL, PROPERTY_TYPES, RENTAL_MODE, RENTAL_MODES, STATUS } from "../domain";
 import { Button, Checkbox, cx, Field, Input, Modal, Select } from "../ui";
 
 const NEW_OWNER = "__nuevo__";
 
-function blank(category: Category): Property {
+function blank(category: Category, rentalMode: RentalMode = "habitaciones"): Property {
   return {
     id: uid(), category, code: "", name: "", address: "", city: "", type: "Piso",
     status: "disponible", price: null, bedrooms: null, bathrooms: null,
-    built_m2: null, useful_m2: null, owner_id: null, business_model: "gestion", rental_mode: "habitaciones", agency_pct: 0.25,
+    built_m2: null, useful_m2: null, owner_id: null, business_model: "gestion", rental_mode: rentalMode, agency_pct: 0.25,
     cleaning_by_owner: false, default_cleaning: 0, ibi: null, comunidad: null, seguro: null, photo_url: null, tags: [], commission_paid: [], updated_at: todayISO(),
   };
 }
@@ -51,9 +51,9 @@ const PRICE: Partial<Record<Category, { label: string; hint?: string }>> = {
   venta: { label: "Precio de venta (€)" },
 };
 
-export function PropertyForm({ open, onClose, initial, category = "turistico" }: { open: boolean; onClose: () => void; initial?: Property; category?: Category }) {
+export function PropertyForm({ open, onClose, initial, category = "turistico", rentalMode }: { open: boolean; onClose: () => void; initial?: Property; category?: Category; rentalMode?: RentalMode }) {
   const { db, insert, update } = useData();
-  const [p, setP] = useState<Property>(() => initial ?? blank(category));
+  const [p, setP] = useState<Property>(() => initial ?? blank(category, rentalMode));
   const [ownerName, setOwnerName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

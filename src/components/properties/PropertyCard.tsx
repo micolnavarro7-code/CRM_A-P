@@ -1,6 +1,6 @@
 "use client";
 
-import { Bath, BedDouble, MapPin, Maximize, Ruler, TrendingDown, TrendingUp, User, type LucideIcon } from "lucide-react";
+import { Bath, BedDouble, MapPin, Maximize, Ruler, TrendingDown, Trash2, TrendingUp, User, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { eur0f, eurf, numf, pctf, rangoMeses } from "@/lib/format";
 import { habitacionesDe, type StatsPropiedad } from "@/lib/stats";
@@ -41,7 +41,7 @@ export function OccupancyBadge({ s }: { s: StatsPropiedad }) {
 /** Precio por m² construido (venta). */
 export const eurM2 = (p: Property) => (p.price != null && p.built_m2 ? p.price / p.built_m2 : null);
 
-export function PropertyCard({ p, s }: { p: Property; s: StatsPropiedad }) {
+export function PropertyCard({ p, s, onDelete }: { p: Property; s: StatsPropiedad; onDelete?: () => void }) {
   const { db } = useData();
   const Icon = CATEGORY[p.category].icon;
   const m2 = eurM2(p);
@@ -71,6 +71,17 @@ export function PropertyCard({ p, s }: { p: Property; s: StatsPropiedad }) {
           <PriceLabel p={p} s={s} />
         </span>
         <span className="absolute bottom-3 left-3 rounded-md bg-[#1f2430]/70 px-2 py-0.5 text-[11px] font-medium text-white">{p.type}</span>
+        {onDelete && (
+          <button
+            type="button"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onDelete(); }}
+            className="absolute bottom-3 right-3 grid size-8 place-items-center rounded-lg bg-card/95 text-muted shadow-sm transition hover:bg-card hover:text-gasto"
+            aria-label={`Eliminar ${p.name}`}
+            title="Eliminar propiedad"
+          >
+            <Trash2 size={15} />
+          </button>
+        )}
       </div>
       <div className="flex flex-1 flex-col gap-2.5 p-4">
         <div className="flex items-center justify-between gap-2">

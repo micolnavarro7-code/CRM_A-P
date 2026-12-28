@@ -17,7 +17,7 @@ import { PropertyForm } from "@/components/properties/PropertyForm";
 import { ResumenAnual } from "@/components/properties/ResumenAnual";
 import { TagEditor } from "@/components/properties/TagEditor";
 import { RoomsGrid } from "@/components/rooms/RoomsGrid";
-import { Button, Card, Empty, Kpi, Loading, PageBanner, Tabs, YearNav } from "@/components/ui";
+import { Button, Card, Empty, Kpi, Loading, Modal, PageBanner, Tabs, YearNav } from "@/components/ui";
 import { margenAgencia, ocupacion, resumenAnual, totalAnual } from "@/lib/calc";
 import { downloadCSV } from "@/lib/export";
 import { datef, eur0f, eurf, numf, pctf, r2, rangoMeses, todayISO, toggleMes, yearOf } from "@/lib/format";
@@ -48,9 +48,11 @@ function FichaDesdeUrl() {
 }
 
 function FichaPropiedad({ id, tabInicial }: { id: string; tabInicial: Tab | null }) {
-  const { db } = useData();
+  const { db, remove } = useData();
+  const router = useRouter();
   const p = db.properties.find((x) => x.id === id);
   const [edit, setEdit] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
 
   if (!p)
     return (
@@ -63,23 +65,45 @@ function FichaPropiedad({ id, tabInicial }: { id: string; tabInicial: Tab | null
 
   const owner = db.contacts.find((c) => c.id === p.owner_id);
   const venta = p.category === "venta";
+  const convencional = p.category === "habitaciones" && p.rental_mode === "convencional";
+  const seccion = convencional ? "Alquiler convencional" : CATEGORY[p.category].label;
 
   return (
     <>
       <Link href={`/#${p.category}`} className="mb-3 inline-flex items-center gap-1.5 text-sm text-ink-2 hover:text-ink">
-        <ArrowLeft size={15} /> {CATEGORY[p.category].label}
+        <ArrowLeft size={15} /> {seccion}
       </Link>
       {venta ? (
-        <FichaVenta p={p} ownerName={owner?.name} onEdit={() => setEdit(true)} />
+        <FichaVenta p={p} ownerName={owner?.name} onEdit={() => setEdit(true)} onDelete={() => setConfirmDel(true)} />
       ) : (
-        <FichaAlquiler p={p} ownerName={owner?.name} tabInicial={tabInicial} onEdit={() => setEdit(true)} />
+        <FichaAlquiler p={p} ownerName={owner?.name} tabInicial={tabInicial} onEdit={() => setEdit(true)} onDelete={() => setConfirmDel(true)} />
       )}
       {edit && <PropertyForm open initial={p} onClose={() => setEdit(false)} />}
+      <Modal
+        open={confirmDel}
+        onClose={() => setConfirmDel(false)}
+        title={`Eliminar ${p.name}`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmDel(false)}>Cancelar</Button>
+            <Button variant="danger" onClick={async () => { await remove("properties", p.id); router.push(`/#${p.category}`); }}>Sí, eliminar</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-ink-2">{textoBorrado(p)} Esta acción no se puede deshacer.</p>
+      </Modal>
     </>
   );
 }
 
-function Banner({ p, ownerName, onEdit, children }: { p: Property; ownerName?: string; onEdit: () => void; children?: ReactNode }) {
+/** Qué se borra en cascada al eliminar una propiedad, según su tipo. */
+function textoBorrado(p: Property) {
+  if (p.category === "venta") return "Se borrará la propiedad.";
+  if (p.category === "habitaciones") return p.rental_mode === "convencional" ? "Se borrará también su contrato, reservas y gastos fijos." : "Se borrarán también sus habitaciones, reservas y gastos fijos.";
+  return "Se borrarán también sus reservas y gastos fijos.";
+}
+
+function Banner({ p, ownerName, onEdit, onDelete, children }: { p: Property; ownerName?: string; onEdit: () => void; onDelete?: () => void; children?: ReactNode }) {
   return (
     <PageBanner
       title={p.name}
@@ -93,15 +117,16 @@ function Banner({ p, ownerName, onEdit, children }: { p: Property; ownerName?: s
     >
       <Button variant="onDark" icon={<Pencil size={16} />} onClick={onEdit}>Editar</Button>
       {children}
+      {onDelete && <Button variant="onDark" icon={<Trash2 size={16} />} onClick={onDelete}>Eliminar</Button>}
     </PageBanner>
   );
 }
 
-function FichaVenta({ p, ownerName, onEdit }: { p: Property; ownerName?: string; onEdit: () => void }) {
+function FichaVenta({ p, ownerName, onEdit, onDelete }: { p: Property; ownerName?: string; onEdit: () => void; onDelete: () => void }) {
   const m2 = eurM2(p);
   return (
     <>
-      <Banner p={p} ownerName={ownerName} onEdit={onEdit}>
+      <Banner p={p} ownerName={ownerName} onEdit={onEdit} onDelete={onDelete}>
         <GenerarHojaButton inmuebleId={p.id} variant="onDark" />
       </Banner>
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -123,7 +148,7 @@ function FichaVenta({ p, ownerName, onEdit }: { p: Property; ownerName?: string;
   );
 }
 
-function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; ownerName?: string; tabInicial: Tab | null; onEdit: () => void }) {
+function FichaAlquiler({ p, ownerName, tabInicial, onEdit, onDelete }: { p: Property; ownerName?: string; tabInicial: Tab | null; onEdit: () => void; onDelete: () => void }) {
   const { db } = useData();
   const esHabitaciones = p.category === "habitaciones";
   const convencional = esHabitaciones && p.rental_mode === "convencional";
@@ -165,7 +190,7 @@ function FichaAlquiler({ p, ownerName, tabInicial, onEdit }: { p: Property; owne
 
   return (
     <>
-      <Banner p={p} ownerName={ownerName} onEdit={onEdit}>
+      <Banner p={p} ownerName={ownerName} onEdit={onEdit} onDelete={onDelete}>
         <GenerarHojaButton inmuebleId={p.id} variant="onDark" />
         <Button icon={<CalendarPlus size={16} />} onClick={() => setNueva(true)}>Nueva reserva</Button>
       </Banner>

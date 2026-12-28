@@ -1,24 +1,49 @@
 "use client";
 
-// Cartera de propiedades agrupada en sus tres líneas de negocio.
+// Cartera de propiedades agrupada en secciones: turístico, alquiler por
+// habitaciones, alquiler convencional (piso entero) y venta. Los convencionales
+// van en su propia sección aunque por dentro compartan la categoría «habitaciones».
 
-import { FileBarChart, Plus } from "lucide-react";
+import { FileBarChart, Home, Plus, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { IngresosPorCanal } from "@/components/bookings/IngresosPorCanal";
-import { AvisoSinDesglose, CATEGORIES, CATEGORY, MODEL, STATUS } from "@/components/domain";
+import { AvisoSinDesglose, CATEGORY, MODEL, STATUS } from "@/components/domain";
 import { PropertyCard } from "@/components/properties/PropertyCard";
 import { PropertyForm } from "@/components/properties/PropertyForm";
-import { Button, Card, PageBanner, SectionHeader, StatStrip, type Stat } from "@/components/ui";
+import { Button, Modal, PageBanner, SectionHeader, StatStrip, type Stat } from "@/components/ui";
 import { contarReservas } from "@/lib/calc";
 import { downloadCSV } from "@/lib/export";
 import { datef, eur0f, eurf, pctf, r2, rangoMeses, todayISO, yearOf } from "@/lib/format";
-import { resumenHabitaciones, statsPropiedad, type StatsPropiedad } from "@/lib/stats";
+import { habitacionesDe, resumenHabitaciones, statsPropiedad, type StatsPropiedad } from "@/lib/stats";
 import { useData } from "@/lib/store";
-import type { Category, DB, Property } from "@/lib/types";
+import type { Category, DB, Property, RentalMode } from "@/lib/types";
+
+// Una sección de la cartera. La mayoría coinciden con una categoría; «habitaciones»
+// se parte en dos (por habitaciones / convencional) según el modo de alquiler.
+type SeccionSpec = {
+  id: string;
+  cat: Category;
+  rentalMode?: RentalMode;
+  label: string;
+  sub: string;
+  icon: LucideIcon;
+  cls: string;
+  filtra: (p: Property) => boolean;
+};
+
+const SECCIONES: SeccionSpec[] = [
+  { id: "turistico", cat: "turistico", label: CATEGORY.turistico.label, sub: CATEGORY.turistico.sub, icon: CATEGORY.turistico.icon, cls: CATEGORY.turistico.cls, filtra: (p) => p.category === "turistico" },
+  { id: "habitaciones", cat: "habitaciones", rentalMode: "habitaciones", label: CATEGORY.habitaciones.label, sub: CATEGORY.habitaciones.sub, icon: CATEGORY.habitaciones.icon, cls: CATEGORY.habitaciones.cls, filtra: (p) => p.category === "habitaciones" && p.rental_mode !== "convencional" },
+  { id: "convencional", cat: "habitaciones", rentalMode: "convencional", label: "Alquiler convencional", sub: "Pisos enteros alquilados a un solo inquilino con un único contrato", icon: Home, cls: "bg-[#DBEAFE] text-[#1D4ED8]", filtra: (p) => p.category === "habitaciones" && p.rental_mode === "convencional" },
+  { id: "venta", cat: "venta", label: CATEGORY.venta.label, sub: CATEGORY.venta.sub, icon: CATEGORY.venta.icon, cls: CATEGORY.venta.cls, filtra: (p) => p.category === "venta" },
+];
+
+type NuevaProp = { category: Category; rentalMode?: RentalMode };
 
 export function Propiedades() {
-  const { db } = useData();
-  const [form, setForm] = useState<Category | null>(null);
+  const { db, remove } = useData();
+  const [form, setForm] = useState<NuevaProp | null>(null);
+  const [delProp, setDelProp] = useState<Property | null>(null);
   const stats = useMemo(() => new Map(db.properties.map((p) => [p.id, statsPropiedad(p, db)])), [db]);
 
   useEffect(() => {
@@ -50,43 +75,64 @@ export function Propiedades() {
     <>
       <PageBanner title="Propiedades" sub={`${db.properties.length} propiedades en cartera`}>
         <Button variant="onDark" icon={<FileBarChart size={16} />} onClick={exportar}>Exportar</Button>
-        <Button icon={<Plus size={16} />} onClick={() => setForm("turistico")}>Agregar propiedad</Button>
+        <Button icon={<Plus size={16} />} onClick={() => setForm({ category: "turistico" })}>Agregar propiedad</Button>
       </PageBanner>
 
       <div className="flex flex-col gap-10">
-        {CATEGORIES.map((c) => {
-          const order = CATEGORY[c].statuses;
-          const props = db.properties.filter((p) => p.category === c).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+        {SECCIONES.map((spec) => {
+          const order = CATEGORY[spec.cat].statuses;
+          const props = db.properties.filter(spec.filtra).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
           return (
             <Seccion
-              key={c}
-              cat={c}
+              key={spec.id}
+              spec={spec}
               props={props}
               stats={stats}
-              resumen={resumen(c, props, stats, db)}
-              extra={c === "turistico" && <IngresosPorCanal bookings={registrosDelAnio(db, props)} titulo={`Ingresos ${yearOf(todayISO())} por canal`} />}
-              onAdd={() => setForm(c)}
+              resumen={resumen(spec, props, stats, db)}
+              extra={spec.id === "turistico" && <IngresosPorCanal bookings={registrosDelAnio(db, props)} titulo={`Ingresos ${yearOf(todayISO())} por canal`} />}
+              onAdd={() => setForm({ category: spec.cat, rentalMode: spec.rentalMode })}
+              onDelete={setDelProp}
             />
           );
         })}
       </div>
 
-      {form && <PropertyForm open category={form} onClose={() => setForm(null)} />}
+      {form && <PropertyForm open category={form.category} rentalMode={form.rentalMode} onClose={() => setForm(null)} />}
+
+      <Modal
+        open={!!delProp}
+        onClose={() => setDelProp(null)}
+        title={delProp ? `Eliminar ${delProp.name}` : "Eliminar"}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDelProp(null)}>Cancelar</Button>
+            <Button variant="danger" onClick={async () => { if (delProp) await remove("properties", delProp.id); setDelProp(null); }}>Sí, eliminar</Button>
+          </>
+        }
+      >
+        {delProp && <p className="text-sm text-ink-2">{textoBorrado(delProp)} Esta acción no se puede deshacer.</p>}
+      </Modal>
     </>
   );
 }
 
-function Seccion({ cat, props, stats, resumen, extra, onAdd }: { cat: Category; props: Property[]; stats: Map<string, StatsPropiedad>; resumen: Stat[]; extra?: ReactNode; onAdd: () => void }) {
-  const c = CATEGORY[cat];
-  const Icon = c.icon;
+/** Qué se borra en cascada al eliminar una propiedad, según su tipo. */
+function textoBorrado(p: Property) {
+  if (p.category === "venta") return "Se borrará la propiedad.";
+  if (p.category === "habitaciones") return p.rental_mode === "convencional" ? "Se borrará también su contrato, reservas y gastos fijos." : "Se borrarán también sus habitaciones, reservas y gastos fijos.";
+  return "Se borrarán también sus reservas y gastos fijos.";
+}
+
+function Seccion({ spec, props, stats, resumen, extra, onAdd, onDelete }: { spec: SeccionSpec; props: Property[]; stats: Map<string, StatsPropiedad>; resumen: Stat[]; extra?: ReactNode; onAdd: () => void; onDelete: (p: Property) => void }) {
+  const Icon = spec.icon;
   return (
-    <section id={cat} className="scroll-mt-20">
+    <section id={spec.id} className="scroll-mt-20">
       <SectionHeader
         icon={<Icon size={20} />}
-        iconCls={c.cls}
-        title={c.label}
+        iconCls={spec.cls}
+        title={spec.label}
         count={props.length}
-        sub={c.sub}
+        sub={spec.sub}
         action={<Button variant="secondary" size="sm" icon={<Plus size={14} />} onClick={onAdd}>Agregar</Button>}
       />
       {props.length === 0 ? (
@@ -96,7 +142,7 @@ function Seccion({ cat, props, stats, resumen, extra, onAdd }: { cat: Category; 
           className="flex w-full flex-col items-center gap-2 rounded-[var(--radius-card)] border-2 border-dashed border-line px-4 py-10 text-center text-sm text-muted transition hover:border-blue-brand/40 hover:text-ink-2"
         >
           <Icon size={28} strokeWidth={1.5} />
-          <span>Aún no hay propiedades de {c.label.toLowerCase()}.</span>
+          <span>Aún no hay propiedades de {spec.label.toLowerCase()}.</span>
           <span className="font-medium text-blue-brand">Agregar la primera</span>
         </button>
       ) : (
@@ -104,7 +150,7 @@ function Seccion({ cat, props, stats, resumen, extra, onAdd }: { cat: Category; 
           <StatStrip items={resumen} />
           {extra}
           <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {props.map((p) => <PropertyCard key={p.id} p={p} s={stats.get(p.id)!} />)}
+            {props.map((p) => <PropertyCard key={p.id} p={p} s={stats.get(p.id)!} onDelete={() => onDelete(p)} />)}
           </div>
         </>
       )}
@@ -112,8 +158,8 @@ function Seccion({ cat, props, stats, resumen, extra, onAdd }: { cat: Category; 
   );
 }
 
-function resumen(cat: Category, props: Property[], stats: Map<string, StatsPropiedad>, db: DB): Stat[] {
-  if (cat === "venta") {
+function resumen(spec: SeccionSpec, props: Property[], stats: Map<string, StatsPropiedad>, db: DB): Stat[] {
+  if (spec.id === "venta") {
     const valor = (ps: Property[]) => eur0f(ps.reduce((a, p) => a + (p.price ?? 0), 0));
     const enVenta = props.filter((p) => p.status === "disponible");
     const reservadas = props.filter((p) => p.status === "reservado" || p.status === "arras");
@@ -128,7 +174,24 @@ function resumen(cat: Category, props: Property[], stats: Map<string, StatsPropi
 
   const ids = new Set(props.map((p) => p.id));
 
-  if (cat === "habitaciones") {
+  if (spec.id === "convencional") {
+    // Cada piso convencional es una unidad (su «habitación» representa el piso entero).
+    const unidades = props.map((p) => habitacionesDe(db, p.id)[0]);
+    const alquilados = unidades.filter((u) => u?.status === "alquilada").length;
+    const reservados = unidades.filter((u) => u?.status === "reservada").length;
+    const libres = props.length - alquilados - reservados;
+    const renta = r2(unidades.filter((u) => u?.status === "alquilada").reduce((a, u) => a + (u?.rent ?? 0), 0));
+    const potencial = r2(unidades.reduce((a, u) => a + (u?.rent ?? 0), 0));
+    const ocup = pctf(props.length ? alquilados / props.length : null);
+    return [
+      { label: "Pisos", value: props.length, sub: props.length === 1 ? "1 piso completo" : `${props.length} pisos completos` },
+      { label: "Alquilados", value: alquilados, tone: "text-beneficio", sub: reservados ? `${ocup} · ${reservados} ${reservados === 1 ? "reservado" : "reservados"}` : `${ocup} de ocupación` },
+      { label: "Libres", value: libres, tone: libres ? "text-[#15803D]" : undefined, sub: libres ? "Sin inquilino" : "Todos ocupados" },
+      { label: "Renta mensual", value: eur0f(renta), tone: "text-ingreso", sub: `De ${eur0f(potencial)} con todos alquilados` },
+    ];
+  }
+
+  if (spec.id === "habitaciones") {
     const h = resumenHabitaciones(db.rooms.filter((r) => ids.has(r.property_id)));
     const ocup = pctf(h.total ? h.alquiladas / h.total : null);
     return [
